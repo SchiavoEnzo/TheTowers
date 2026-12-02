@@ -1,5 +1,6 @@
 import { MongoClient } from 'mongodb'
 import { createIndexes } from './indexes.js'
+import { migrateCharacterRules } from './character-rules.migration.js'
 
 export async function database() {
   if (!process.env.MONGODB_URI || !process.env.MONGODB_DB)
@@ -12,6 +13,7 @@ export async function database() {
       await client.connect()
       const db = client.db(process.env.MONGODB_DB)
       await createIndexes(db)
+      await migrateCharacterRules(db)
       return db
     })().catch(async (e) => {
       delete globalThis.torresConnection

@@ -4,6 +4,8 @@ import { member, newId, visible } from '../utils/records.js'
 import { validateRefs } from '../utils/references.js'
 import { listQuery } from '../utils/query.js'
 import { prepareNewAgent } from './agent-class.service.js'
+import { applyCharacterRules, characterKinds } from '../models/character-rules.js'
+import { isCharacterRulesExempt } from '../database/character-rules.migration.js'
 
 function accessFilter(kind, user) {
   return kind === 'campaigns' ? { kind, ...member(user) } : { kind, owner: user }
@@ -17,7 +19,7 @@ export async function getRecord(db, user, kind, key) {
     await records.findOne({ kind: 'campaigns', 'data.users': key, ...member(user) })
   ) document = await records.findOne({ kind, _id: key })
   if (!document) fail(404, 'Registro indisponível')
-  return visible(document)
+  return isCharacterRulesExempt(db, key) ? { ...visible(document), characterRulesExempt: true } : visible(document)
 }
 
 export async function listRecords(db, user, kind, query) {
@@ -28,7 +30,9 @@ export async function listRecords(db, user, kind, query) {
 }
 
 export async function saveRecord(db, user, kind, input, key) {
-  const data = kind === 'agents' && !key ? prepareNewAgent(input) : schemas[kind].parse(input)
+  const parsed = kind === 'agents' && !key ? prepareNewAgent(input) : schemas[kind].parse(input)
+  const data = characterKinds.includes(kind) && !isCharacterRulesExempt(db, key)
+    ? applyCharacterRules(parsed, input.atributes) : parsed
   const records = db.collection('records')
   const own = { kind, owner: user }
   return db.client.withSession((session) => session.withTransaction(async () => {

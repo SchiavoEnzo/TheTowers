@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { MongoClient } from 'mongodb'
 import { schemas } from '../models/index.js'
+import { applyCharacterRules, characterKinds } from '../models/character-rules.js'
 import { credentials } from '../models/account.model.js'
 import { createIndexes } from '../database/indexes.js'
 import { token, digest, hashPassword, verifyPassword } from '../utils/crypto.js'
@@ -14,7 +15,7 @@ function character(name, formation, pv, extra) {
   const data = structuredClone(template)
   delete data.class
   Object.assign(data.caractheristics, { name, formation, 'player-name': 'Demonstração' })
-  Object.assign(data.atributes, { pv, 'current-pv': pv, dp: 10, 'current-dp': 10 })
+  Object.assign(data.atributes, { pv, 'current-pv': pv, sanity: 5, 'current-sanity': 5, 'current-dp': 10 })
   return { ...data, ...extra }
 }
 
@@ -30,7 +31,10 @@ const examples = [
     category: 'item',
     extras: { activation: 'Uma ação', duration: 'Uma cena', uses: 'Uma vez por sessão' },
   }],
-].map(([kind, key, data]) => ({ kind, key, data: schemas[kind].parse(data) }))
+].map(([kind, key, data]) => {
+  const parsed = schemas[kind].parse(data)
+  return { kind, key, data: characterKinds.includes(kind) ? applyCharacterRules(parsed, data.atributes) : parsed }
+})
 
 if (process.argv.includes('--validate')) {
   console.log(`Validação concluída: conta e ${examples.length} exemplos válidos.`)

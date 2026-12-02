@@ -227,6 +227,36 @@ test('API rejeita perícias repetidas e especialidades de Perito inválidas sem 
     assert.equal((await request(db, 'agents', 'POST', { ...example, classSelection })).statusCode, 422)
 })
 
+test('criação e edição calculam os máximos e limitam Existência mesmo com valores manuais no pedido', async () => {
+  const data = JSON.parse(readFileSync(new URL('../examples/agent.json', import.meta.url)))
+  let stored
+  const db = database({ records: {
+    async insertOne(document) { stored = structuredClone(document) },
+    async findOne() { return stored },
+    async updateOne(_, { $set }) { Object.assign(stored, structuredClone($set)) },
+  } })
+  Object.assign(data.atributes, { defense: 7, sanity: 9, shield: 200, dp: 300, 'current-dp': 0 })
+  delete data.atributes['current-shield']
+  data.habilities.naturals.existance = 14
+  const created = await request(db, 'agents', 'POST', data)
+  assert.equal(created.statusCode, 201)
+  assert.equal(stored.data.atributes.shield, 12.25)
+  assert.equal(stored.data.atributes['current-shield'], 12.25)
+  assert.equal(stored.data.atributes.dp, 18)
+  assert.equal(stored.data.atributes['current-dp'], 0)
+  assert.equal(stored.data.habilities.naturals.existance, 10)
+
+  Object.assign(data.atributes, { defense: 3, 'current-shield': 12.25, sanity: 2, 'current-dp': 10 })
+  data.habilities.naturals.existance = 4
+  const edited = await request(db, `agents/${stored._id}`, 'PUT', data)
+  assert.equal(edited.statusCode, 200)
+  assert.equal(stored.data.atributes.shield, 5.25)
+  assert.equal(stored.data.atributes['current-shield'], 5.25)
+  assert.equal(stored.data.atributes.dp, 4)
+  assert.equal(stored.data.atributes['current-dp'], 4)
+  assert.equal(stored.data.habilities.naturals.existance, 4)
+})
+
 test('controller de homebrew cria, consulta, edita e exclui rituais com todos os campos', async () => {
   let stored
   const own = (filter) => stored && (!filter._id || filter._id === stored._id)
