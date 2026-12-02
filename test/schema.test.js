@@ -4,6 +4,43 @@ import {readFileSync} from 'node:fs';
 import { schemas, profile } from '../models/index.js'
 import { extras, ids } from '../models/shared.js'
 const agent=JSON.parse(readFileSync(new URL('../examples/agent.json',import.meta.url)));
+const ritual = {
+  name: 'Chama', desc: 'Uma chama ritualística', category: 'ritual',
+  elements: ['Fogo', 'Conhecimento'], area: 'Esfera de 3 m', circle: 2,
+  execution: 'Uma ação', range: '9 m', effect: 'Causa dano', resistances: 'Reflexos reduz à metade',
+  baseDice: 2, maxFinalDice: 6,
+}
+
+test('rituais validam os novos campos e mantêm homebrews antigos compatíveis', () => {
+  assert.deepEqual(schemas.homebrews.parse(ritual), { ...ritual, extras: {} })
+  const old = schemas.homebrews.parse({ name: 'Antigo', desc: 'Descrição antiga', category: 'ritual' })
+  assert.deepEqual(old.elements, [])
+  assert.equal(old.baseDice, 0)
+  assert.equal(old.maxFinalDice, 0)
+  assert.ok(schemas.homebrews.safeParse({ name: 'Item', desc: 'Descrição', category: 'item' }).success)
+  for (const invalid of [{ elements: 'Fogo' }, { elements: [2] }, { circle: 1.5 }, { circle: -1 },
+    { baseDice: '2' }, { baseDice: -1 }, { maxFinalDice: 1 }, { maxFinalDice: 6.5 }, { area: 3 },
+    { execution: [] }, { range: 9 }, { effect: {} }, { resistances: [] }]) {
+    assert.equal(schemas.homebrews.safeParse({ ...ritual, ...invalid }).success, false, JSON.stringify(invalid))
+  }
+})
+
+test('rituais nas fichas são validados sem perder campos legados ou extras', () => {
+  for (const schema of [schemas.beings, schemas.agents, schemas.threats]) {
+    const { class: role, ...input } = structuredClone(agent)
+    if (schema === schemas.agents) input.class = role
+    if (schema === schemas.threats) input.vd = 80
+    const { category, desc, ...entry } = ritual
+    input.habilities.extras = { custom: true, dossier: { custom: 'preservar', rituals: [
+      { ...entry, description: desc, custom: 'preservar' }, { name: 'Ritual antigo', description: 'Legado' },
+    ] } }
+    assert.deepEqual(schema.parse(input).habilities.extras, input.habilities.extras)
+    input.habilities.extras.dossier.rituals[0].maxFinalDice = 1
+    const invalid = schema.safeParse(input)
+    assert.equal(invalid.success, false)
+    assert.deepEqual(invalid.error.issues[0].path, ['habilities', 'extras', 'dossier', 'rituals', 0, 'maxFinalDice'])
+  }
+})
 test('atributos atuais iniciam nos máximos em fichas antigas e preservam valores explícitos', () => {
   const names = ['pv', 'dp', 'shield', 'defense', 'sanity', 'ammo']
   for (const schema of [schemas.beings, schemas.agents, schemas.threats]) {

@@ -1,8 +1,14 @@
 import { z } from 'zod'
 import { obj, description, extras } from './shared.js'
+import { ritualFields, validateRitualDice } from './ritual.model.js'
 
-export const homebrews = obj({
-  ...description,
-  category: z.enum(['threat', 'ability', 'ritual', 'item']),
-  extras,
-})
+const common = { ...description, extras }
+
+export const homebrews = z.discriminatedUnion('category', [obj({
+  ...common,
+  category: z.enum(['threat', 'ability', 'item']),
+}), obj({
+  ...common,
+  category: z.literal('ritual'),
+  ...ritualFields,
+}).superRefine(validateRitualDice)])

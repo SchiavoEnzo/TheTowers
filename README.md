@@ -57,6 +57,8 @@ Prefixo de todas as rotas: `/api`. Autenticação via `Authorization: Bearer TOK
 | GET, PATCH | /profile | Consultar perfil ou alterar name e image |
 | GET, POST | /{recurso} | Listar ou criar com o corpo da entidade |
 | GET, PUT, DELETE | /{recurso}/{id} | Consultar, substituir os dados completos ou excluir |
+| PUT | /money/{id}/balance | Definir a quantidade de um tipo de dinheiro em um personagem: character, kind e amount |
+| DELETE | /money/{id}/balance | Remover esse dinheiro do personagem: character e kind no corpo JSON |
 | POST | /campaigns/{id}/invites | Mestre gera código reutilizável válido por 24h. Novo código invalida o anterior |
 | POST | /campaigns/{id}/join | Outra conta autenticada envia {"code":"..."} |
 | POST | /campaigns/{id}/agents | Participante vincula um agente próprio com {"agent":"ID"} |
@@ -64,7 +66,53 @@ Prefixo de todas as rotas: `/api`. Autenticação via `Authorization: Bearer TOK
 | GET, POST | /campaigns/{id}/rolls | Histórico ou rolagem com agent, group e key |
 | GET, POST | /campaigns/{id}/combats | Histórico ou criação pelo mestre com name e threats (IDs presentes em enemies) |
 
-Recursos CRUD: beings, agents, threats, objects, money, campaigns, dates, locals e homebrews. Os documentos retornam _id e data. POST e PUT recebem apenas o conteúdo de data. As listagens retornam até 100 itens, com busca por nome em q e paginação via before (último _id). Ameaças aceitam element. Homebrews aceitam category (threat, ability, ritual ou item). O histórico da campanha retorna os 100 eventos mais recentes.
+Recursos CRUD: beings, agents, threats, objects, money, campaigns, dates, locals e homebrews. Os documentos retornam _id e data. POST e PUT recebem apenas o conteúdo de data. As listagens retornam até 100 itens, com busca por nome em q e paginação via before (último _id). Ameaças aceitam element. O histórico da campanha retorna os 100 eventos mais recentes.
+
+A consulta de Homebrew reúne registros dos tipos `homebrews`, `objects` e `money`, preservando seus IDs e vínculos. `GET /api/homebrews` retorna todos esses registros do proprietário, com busca por nome nos dois formatos de identificação e paginação global por `_id`. Use `category=object` para objetos, `category=money` para tipos de dinheiro, ou `category=threat|ability|ritual|item` para as categorias tradicionais. O campo `kind` de cada resultado identifica sua rota de leitura e gravação; objetos continuam usando `/objects`, tipos de dinheiro usam `/money`, e os demais usam `/homebrews`. O controller de Homebrew delega essa consulta a `services/homebrew.service.js`; não há cópia ou migração de registros.
+
+### Rituais
+
+Rituais usam o CRUD de `/homebrews`, com `category: "ritual"`. O controller de homebrew reutiliza o service de registros, que valida os campos de `models/ritual.model.js` antes de gravar, preservando autenticação, propriedade e transações. Para listar somente rituais, use `GET /api/homebrews?category=ritual`.
+
+```json
+{
+  "name": "Chama",
+  "desc": "Descrição do ritual",
+  "category": "ritual",
+  "elements": ["Fogo", "Medo"],
+  "area": "Esfera de 3 m",
+  "circle": 2,
+  "execution": "Uma ação",
+  "range": "9 m",
+  "effect": "Efeito do ritual",
+  "resistances": "Reflexos reduz à metade",
+  "baseDice": 2,
+  "maxFinalDice": 6,
+  "extras": {}
+}
+```
+
+`circle`, `baseDice` e `maxFinalDice` são inteiros não negativos. Os dois últimos representam quantidades de dados; `maxFinalDice` deve ser maior ou igual a `baseDice`. Elementos são textos livres (até 50), sem uma lista de elementos fixa. Os novos campos são opcionais para compatibilidade: ao salvar homebrews antigos, textos iniciam vazios, elementos em `[]` e quantidades em `0`. As outras categorias de homebrew mantêm seus contratos.
+
+Nas fichas de beings, agentes e ameaças, os mesmos detalhes são validados em `habilities.extras.dossier.rituals`. Cada entrada mantém `name` e `description`, e pode conter os novos campos. Propriedades adicionais de entradas antigas e os demais extras são preservados. Os controllers de fichas usam os mesmos contratos nas rotas PUT existentes.
+
+### Objetos de inventário
+
+O CRUD de `/api/objects` usa o modelo base de `models/object.model.js`. A identificação (`caractheristics`) inclui `name`, `desc`, `age` e `formation` obrigatórios e `origin`, `personality` e `history` opcionais. Os atributos (`atributes`) incluem `status`, recursos opcionais `level`, `dp`, `sanity` e `pv`, danos opcionais em `damage` (`physical`, `mental`, `ethereal`, `type`, `desc`) e benefícios obrigatórios em `benefits` (`desc`, `status`). Os campos numéricos aceitam números finitos, inclusive zero, valores negativos e frações; danos não são expressões de dados.
+
+Os controllers de objetos e fichas reutilizam a validação dos models pelo service de registros. Entradas completas em `habilities.extras.dossier.inventory` usam os mesmos campos do objeto, mantendo `name` e `description` como identificação da entrada. Notas antigas com apenas nome e descrição e suas propriedades adicionais são preservadas. Os rituais e o inventário são validados por `models/character-extras.model.js`.
+
+Objetos do catálogo podem ser vinculados a uma ficha por `habilities.atained-objects`. Apenas o proprietário pode criar, editar e excluir seus objetos. A API rejeita referências inexistentes, alheias ou repetidas e responde 409 ao tentar excluir um objeto ainda vinculado. Desvincular um objeto de uma ficha mantém o registro no catálogo.
+
+### Dinheiro dos personagens
+
+`/api/money` cadastra tipos de dinheiro com `name` obrigatório e `desc` opcional. O tipo é consultado, editado e excluído pelo CRUD existente; registros antigos continuam disponíveis para consulta, mesmo quando não possuem nome. O tipo não guarda a quantidade de um personagem.
+
+Cada ficha mantém os IDs dos tipos em `habilities.money` e suas quantidades em `habilities["money-balances"]`, um mapa opcional de ID para número. Valores devem ser finitos, não negativos e menores ou iguais a `Number.MAX_SAFE_INTEGER`; zero e frações são aceitos. Chaves de saldo devem corresponder a tipos vinculados à ficha. Fichas antigas sem o mapa mantêm seus vínculos e não recebem quantidades presumidas.
+
+Para definir uma quantidade, envie `PUT /api/money/{tipoId}/balance` com `{"character":"ID_DO_PERSONAGEM","kind":"agents","amount":12.5}`. `kind` aceita `beings`, `agents` ou `threats`. O controller de dinheiro delega ao service que valida a entrada e exige propriedade tanto do tipo quanto da ficha. A operação transacional altera apenas os vínculos e quantidades desse personagem, preservando os outros campos e os demais personagens. A gravação no tipo impede conflito com a exclusão simultânea. A resposta contém `_id` e `data` da ficha atualizada.
+
+Para remover o vínculo e a quantidade, use `DELETE /api/money/{tipoId}/balance` com `{"character":"ID_DO_PERSONAGEM","kind":"agents"}`. O tipo permanece no Homebrew. Enquanto qualquer ficha o referenciar, excluir o tipo retorna 409, inclusive quando a quantidade for zero. A Personalização também pode enviar vínculos e quantidades juntos pela rota PUT da ficha, com as mesmas validações de tipos e referências.
 
 ## Modelo e regras adotadas
 - Campos e grafias seguem o contrato enviado, incluindo caractheristics, atributes, habilities, dificulty e chaves com hífen. Os contratos executáveis ficam em models/, reunidos em models/index.js.

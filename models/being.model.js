@@ -1,4 +1,6 @@
-import { obj, identity, str, optional, num, numbers, skillNames, ids, extras } from './shared.js'
+import { obj, identity, str, optional, num, numbers, skillNames, ids } from './shared.js'
+import { characterExtras } from './character-extras.model.js'
+import { moneyBalances } from './money.model.js'
 
 const currentAttributes = ['pv', 'dp', 'shield', 'defense', 'sanity', 'ammo']
 
@@ -24,7 +26,15 @@ export const being = obj({
     lasts: obj({ ...numbers(skillNames), investigation: num.optional() }),
     'atained-objects': ids.default([]),
     money: ids.default([]),
-    extras,
+    'money-balances': moneyBalances.optional(),
+    extras: characterExtras,
+  }).superRefine((habilities, context) => {
+    for (const key of Object.keys(habilities['money-balances'] || {})) {
+      if (!habilities.money.includes(key)) context.addIssue({
+        code: 'custom', path: ['money-balances', key],
+        message: 'Vincule o tipo de dinheiro à ficha antes de definir sua quantidade.',
+      })
+    }
   }),
 })
 

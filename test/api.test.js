@@ -56,7 +56,8 @@ test('cada entidade lista apenas registros acessíveis e oculta o hash de convit
     assert.deepEqual(res.body, [{ _id: recordId, data: {} }])
     assert.deepEqual(filter, kind === 'campaigns'
       ? { kind, $or: [{ owner: user }, { members: user }] }
-      : { kind, owner: user })
+      : kind === 'homebrews' ? { kind: { $in: ['homebrews', 'objects', 'money'] }, owner: user }
+        : { kind, owner: user })
   }
 })
 
@@ -167,6 +168,44 @@ test('criação valida o modelo e registra a entidade com seu proprietário', as
   assert.equal(inserted.owner, user)
   assert.match(inserted._id, /^[a-f0-9]{24}$/)
   assert.deepEqual(result.body, inserted)
+})
+
+test('controller de homebrew cria, consulta, edita e exclui rituais com todos os campos', async () => {
+  let stored
+  const own = (filter) => stored && (!filter._id || filter._id === stored._id)
+    && (!filter.kind || filter.kind === stored.kind) && (!filter.owner || filter.owner === stored.owner)
+  const db = database({ records: {
+    async insertOne(document) { stored = structuredClone(document) },
+    async findOne(filter) { return filter.$or ? null : own(filter) ? structuredClone(stored) : null },
+    async updateOne(filter, update) { assert.ok(own(filter)); stored.data = structuredClone(update.$set.data) },
+    async deleteOne(filter) { assert.ok(own(filter)); stored = null },
+  } })
+  const input = { name: 'Chama', desc: 'Chama ritualística', category: 'ritual',
+    elements: ['Fogo', 'Medo'], area: '3 m', circle: 2, execution: 'Uma ação', range: '9 m',
+    effect: 'Causa dano', resistances: 'Reflexos', baseDice: 2, maxFinalDice: 6, extras: { custom: true } }
+  assert.equal((await request(db, 'homebrews', 'POST', { ...input, maxFinalDice: 1 })).statusCode, 422)
+  assert.equal(stored, undefined)
+  const created = await request(db, 'homebrews', 'POST', input)
+  assert.equal(created.statusCode, 201)
+  assert.deepEqual(created.body.data, input)
+  assert.equal(created.body.owner, user)
+  const path = 'homebrews/' + stored._id
+  assert.deepEqual((await request(db, path)).body.data, input)
+  const edited = { ...input, elements: ['Sangue'], area: '6 m', circle: 3,
+    execution: 'Duas ações', range: '18 m', effect: 'Novo efeito', resistances: 'Fortitude', baseDice: 3, maxFinalDice: 9 }
+  const updated = await request(db, path, 'PUT', edited)
+  assert.equal(updated.statusCode, 200)
+  assert.deepEqual(updated.body.data, edited)
+  assert.deepEqual((await request(db, path)).body.data, edited)
+  assert.equal((await request(db, path, 'PUT', { ...edited, baseDice: 1.5 })).statusCode, 422)
+  assert.deepEqual(stored.data, edited)
+  stored.owner = other
+  assert.equal((await request(db, path)).statusCode, 404)
+  assert.equal((await request(db, path, 'PUT', edited)).statusCode, 404)
+  assert.equal((await request(db, path, 'DELETE')).statusCode, 404)
+  stored.owner = user
+  assert.equal((await request(db, path, 'DELETE')).statusCode, 204)
+  assert.equal((await request(db, path)).statusCode, 404)
 })
 
 test('edição de campanha mantém agentes de jogadores já vinculados e valida novos vínculos', async () => {
