@@ -3,6 +3,7 @@ import { fail } from '../utils/errors.js'
 import { member, newId, visible } from '../utils/records.js'
 import { validateRefs } from '../utils/references.js'
 import { listQuery } from '../utils/query.js'
+import { prepareNewAgent } from './agent-class.service.js'
 
 function accessFilter(kind, user) {
   return kind === 'campaigns' ? { kind, ...member(user) } : { kind, owner: user }
@@ -27,7 +28,7 @@ export async function listRecords(db, user, kind, query) {
 }
 
 export async function saveRecord(db, user, kind, input, key) {
-  const data = schemas[kind].parse(input)
+  const data = kind === 'agents' && !key ? prepareNewAgent(input) : schemas[kind].parse(input)
   const records = db.collection('records')
   const own = { kind, owner: user }
   return db.client.withSession((session) => session.withTransaction(async () => {

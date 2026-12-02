@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { ObjectId } from 'mongodb'
 import { dispatch } from '../routes/index.js'
 import { handleApiError } from '../utils/errors.js'
@@ -168,6 +169,62 @@ test('criação valida o modelo e registra a entidade com seu proprietário', as
   assert.equal(inserted.owner, user)
   assert.match(inserted._id, /^[a-f0-9]{24}$/)
   assert.deepEqual(result.body, inserted)
+})
+
+test('criação de agentes aplica as três classes base e preserva o fluxo de classes personalizadas', async () => {
+  const example = JSON.parse(readFileSync(new URL('../examples/agent.json', import.meta.url)))
+  const records = new Map()
+  const db = database({ records: {
+    async insertOne(document) { records.set(document._id, structuredClone(document)) },
+    async findOne({ _id }) { return records.get(_id) },
+    async updateOne({ _id }, { $set }) { Object.assign(records.get(_id), structuredClone($set)) },
+  } })
+  const catalog = await request(db, 'agent-classes')
+  assert.equal(catalog.statusCode, 200)
+  assert.deepEqual(catalog.body.classes.map(({ name }) => name), ['Combatente', 'Especialista', 'Ocultista'])
+
+  const choices = ['investigation', 'medicine', 'science', 'art', 'crime', 'intuition', 'technology', 'fight', 'perception']
+  const presets = [
+    { id: 'combatente', groupSkills: ['fight', 'reflex'], additionalSkills: choices.slice(0, 3) },
+    { id: 'especialista', groupSkills: [], additionalSkills: choices, specialties: ['investigation', 'medicine'] },
+    { id: 'ocultista', groupSkills: ['ocultism', 'force'], additionalSkills: choices.slice(0, 5) },
+  ]
+  for (const [index, selection] of presets.entries()) {
+    const created = await request(db, 'agents', 'POST', { ...example, classSelection: selection })
+    assert.equal(created.statusCode, 201)
+    const { _id, data } = created.body
+    const preset = catalog.body.classes[index]
+    const dossier = data.habilities.extras.dossier
+    assert.equal(data.class, preset.name)
+    assert.equal(data.classSelection, undefined)
+    assert.equal(dossier.nex, 5)
+    assert.deepEqual(dossier.abilities.map(({ name }) => name), preset.abilities.map(({ name }) => name))
+    const trained = [...selection.groupSkills, ...selection.additionalSkills]
+    assert.deepEqual(Object.keys(dossier.skills).sort(), trained.toSorted())
+    for (const key of trained) assert.equal(data.habilities.lasts[key], 5)
+    if (selection.specialties) assert.deepEqual(dossier.abilities[1].specialties, selection.specialties)
+
+    dossier.futureNotes = 'Preparar relato para a próxima sessão.'
+    assert.equal((await request(db, `agents/${_id}`, 'PUT', data)).statusCode, 200)
+    assert.deepEqual((await request(db, `agents/${_id}`)).body.data, data)
+  }
+
+  const custom = await request(db, 'agents', 'POST', example)
+  assert.equal(custom.statusCode, 201)
+  assert.equal(custom.body.data.class, example.class)
+  assert.deepEqual(custom.body.data.habilities.extras, {})
+})
+
+test('API rejeita perícias repetidas e especialidades de Perito inválidas sem criar ficha', async () => {
+  const example = JSON.parse(readFileSync(new URL('../examples/agent.json', import.meta.url)))
+  const db = database({})
+  const invalidSelections = [
+    { id: 'combatente', groupSkills: ['fight', 'reflex'], additionalSkills: ['fight', 'science', 'art'] },
+    { id: 'ocultista', groupSkills: ['ocultism', 'fight'], additionalSkills: ['reflex', 'science', 'art', 'crime', 'medicine'] },
+    { id: 'especialista', groupSkills: [], additionalSkills: ['fight', 'science', 'art', 'crime', 'medicine', 'intuition', 'technology', 'initiative', 'perception'], specialties: ['fight', 'art'] },
+  ]
+  for (const classSelection of invalidSelections)
+    assert.equal((await request(db, 'agents', 'POST', { ...example, classSelection })).statusCode, 422)
 })
 
 test('controller de homebrew cria, consulta, edita e exclui rituais com todos os campos', async () => {

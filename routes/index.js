@@ -11,10 +11,12 @@ import campaigns from './campaign.routes.js'
 import homebrews from './homebrew.routes.js'
 import { id } from '../models/shared.js'
 import { actor } from '../services/auth.service.js'
+import { agentClassCatalog } from '../services/agent-class.service.js'
 import { fail } from '../utils/errors.js'
 
 export const routes = {
   auth, profile, beings, agents, threats, objects, money, locals, dates, campaigns, homebrews,
+  'agent-classes': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentClassCatalog) }],
 }
 
 export async function dispatch(db, parts, req, res, session) {
