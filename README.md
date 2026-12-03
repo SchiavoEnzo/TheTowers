@@ -13,6 +13,14 @@ A API fica em http://localhost:3000/api. A raiz `/` não possui interface e reto
 
 ## Organização do backend
 
+### Progressão de personagens
+
+Ao editar nível ou NEX, o backend compara a ficha enviada com a versão salva dentro da transação. Cada nível acrescenta 2 PV e 1 Defesa; cada avanço de 5% de NEX acrescenta 4 PV e 3 Sanidade. Reduções revertem essas diferenças. Os recursos atuais recebem o mesmo ajuste para preservar o dano já sofrido; Armadura e Determinação acompanham seus atributos-base. Salvar novamente sem alterar nível/NEX não concede novos ganhos. A criação usa os recursos iniciais informados como ponto de partida.
+
+Nível deve ser inteiro positivo. NEX aceita somente 0–100 em passos de 5%; os poderes do catálogo em NEX 99% passam a exigir 100%. `GET /api/agent-progression` fornece os modelos e marcos de progressão das classes predefinidas. As escolhas ficam em `habilities.extras.dossier.classProgression`: `{ classId, track, powers: [{ nex, templateId, choice? }] }`. Há escolhas de poder em 15%, 30%, 45%, 60%, 75% e 90%; em 50%, Versatilidade permite outro poder ou a primeira habilidade de uma trilha diferente. Os pré-requisitos do livro permanecem descritos para conferência na mesa.
+
+Habilidades fixas, de trilha e os poderes escolhidos são sincronizados com o NEX. Ao baixá-lo, apenas as habilidades gerenciadas perdem efeito na lista; as escolhas são guardadas para um novo avanço. Habilidades de origem e manuais são preservadas. Classes personalizadas recebem os recursos de progressão, sem habilidades automáticas; `dossier.classPreset: null` identifica uma classe explicitamente personalizada. O antigo campo `futureNotes` é removido ao salvar a ficha.
+
 ### Modelos públicos
 
 A coleção `public` do mesmo banco armazena cópias independentes de modelos de `homebrews` (habilidades, rituais, itens e ameaças), `objects`, `money` e `threats`. Todos os usuários autenticados podem consultá-los. Os registros pessoais continuam na coleção `records`.

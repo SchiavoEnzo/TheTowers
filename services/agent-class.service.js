@@ -80,7 +80,7 @@ export function prepareNewAgent(input) {
   habilities.extras = {
     ...habilities.extras,
     dossier: {
-      ...dossier, nex: dossier.nex ?? 5,
+      ...dossier, nex: dossier.nex ?? 5, classPreset: preset.id,
       abilities: [...abilities, ...(Array.isArray(dossier.abilities) ? dossier.abilities : [])],
     },
   }

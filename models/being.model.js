@@ -8,6 +8,7 @@ export const being = obj({
   caractheristics: obj({ ...identity, 'player-name': str, wishes: optional }),
   atributes: obj({
     ...numbers('level dp sanity pv shield ammo'),
+    level: num.int().min(1).max(Number.MAX_SAFE_INTEGER),
     defense: num.default(0),
     pary: num.optional(),
     dodge: num.optional(),

@@ -14,6 +14,7 @@ import { id } from '../models/shared.js'
 import { actor } from '../services/auth.service.js'
 import { agentClassCatalog } from '../services/agent-class.service.js'
 import { agentOriginCatalog } from '../services/agent-origin.service.js'
+import { agentProgressionCatalog } from '../services/character-progression.service.js'
 import { fail } from '../utils/errors.js'
 
 export const routes = {
@@ -21,6 +22,7 @@ export const routes = {
   public: publicTemplates,
   'agent-classes': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentClassCatalog) }],
   'agent-origins': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentOriginCatalog) }],
+  'agent-progression': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentProgressionCatalog) }],
 }
 
 export async function dispatch(db, parts, req, res, session) {

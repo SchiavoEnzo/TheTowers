@@ -204,7 +204,7 @@ test('criação de agentes aplica as três classes base e preserva o fluxo de cl
     for (const key of trained) assert.equal(data.habilities.lasts[key], 5)
     if (selection.specialties) assert.deepEqual(dossier.abilities[1].specialties, selection.specialties)
 
-    dossier.futureNotes = 'Preparar relato para a próxima sessão.'
+    dossier.customNote = 'Preparar relato para a próxima sessão.'
     assert.equal((await request(db, `agents/${_id}`, 'PUT', data)).statusCode, 200)
     assert.deepEqual((await request(db, `agents/${_id}`)).body.data, data)
   }
