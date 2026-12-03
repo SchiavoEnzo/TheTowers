@@ -13,6 +13,24 @@ A API fica em http://localhost:3000/api. A raiz `/` não possui interface e reto
 
 ## Organização do backend
 
+### Modelos públicos
+
+A coleção `public` do mesmo banco armazena cópias independentes de modelos de `homebrews` (habilidades, rituais, itens e ameaças), `objects`, `money` e `threats`. Todos os usuários autenticados podem consultá-los. Os registros pessoais continuam na coleção `records`.
+
+- `GET /api/public`: lista modelos com filtros `category`, `q`, `class`, `track` e paginação `before`.
+- `GET /api/homebrews?scope=public`: consulta o mesmo catálogo pela área Homebrew; `scope=mine` é o padrão pessoal.
+- `GET /api/public/:id`: abre um modelo público.
+- `POST /api/public/:id/copy`: cria uma cópia editável na conta atual, com ID próprio.
+- `POST /api/public` com `{ "kind": "homebrews", "recordId": "..." }`: publica uma cópia de um registro próprio. A API não permite editar ou excluir diretamente o modelo compartilhado; republicar o mesmo registro preserva o primeiro retrato publicado.
+
+O seed contém 104 habilidades distintas das páginas **impressas 23–34** do PDF fornecido, com custos, pré-requisitos, classe, trilha, NEX mínimo e referência à página. Poderes comuns a várias classes são compartilhados. O final de Absorver Agonia, iniciado na p. 34, foi completado pela continuação na p. 35; habilidades que começam na p. 35 ficam fora deste recorte.
+
+Os dados estão em `data/ordem-class-abilities.js`. O catálogo é instalado na primeira conexão ao banco; também é possível executar `npm run seed:public` para instalar e `node scripts/seed-public.js --validate` para validar sem conectar. A carga usa IDs estáveis e `$setOnInsert`, pode retomar uma execução parcial e preserva modelos existentes. Cópias de ameaças não transportam vínculos de inventário nem saldos pessoais.
+
+O catálogo autenticado `GET /api/agent-origins` contém as 26 origens do PDF de Ordem Paranormal (páginas impressas 16–21). No `POST /api/agents`, envie `originSelection: { id, skills: [], choices: {} }` para cadastrar automaticamente a origem, os dois treinamentos de +5 e o poder no dossiê. `skills` é usado apenas pelo Amnésico, com duas perícias definidas pelo mestre. Engenheiro exige `choices.item`, Operário exige `choices.weapon` e Cultista Arrependido exige `choices.paranormalPower` e `choices.powerDescription`.
+
+Quando uma perícia fixa de classe já vier da origem, envie outra em `classSelection.replacementSkills`. As perícias adicionais e substituições devem ser distintas de todas as já treinadas; Perito pode usar perícias da origem como especialidades elegíveis. Bônus em recursos, dano e efeitos condicionais são descritos nas habilidades e têm aplicação manual. Os benefícios são cadastrados na criação e preservados nas edições, sem reaplicação. Fichas existentes e cadastros manuais continuam compatíveis.
+
 ```text
 controllers/          Entrada HTTP e respostas, com um controller por entidade
   auth.controller.js

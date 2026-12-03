@@ -9,14 +9,18 @@ import locals from './local.routes.js'
 import dates from './date.routes.js'
 import campaigns from './campaign.routes.js'
 import homebrews from './homebrew.routes.js'
+import publicTemplates from './public.routes.js'
 import { id } from '../models/shared.js'
 import { actor } from '../services/auth.service.js'
 import { agentClassCatalog } from '../services/agent-class.service.js'
+import { agentOriginCatalog } from '../services/agent-origin.service.js'
 import { fail } from '../utils/errors.js'
 
 export const routes = {
   auth, profile, beings, agents, threats, objects, money, locals, dates, campaigns, homebrews,
+  public: publicTemplates,
   'agent-classes': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentClassCatalog) }],
+  'agent-origins': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentOriginCatalog) }],
 }
 
 export async function dispatch(db, parts, req, res, session) {

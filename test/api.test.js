@@ -227,6 +227,32 @@ test('API rejeita perícias repetidas e especialidades de Perito inválidas sem 
     assert.equal((await request(db, 'agents', 'POST', { ...example, classSelection })).statusCode, 422)
 })
 
+test('catálogo de origens autenticado e cadastro persistem os benefícios sem reaplicá-los na edição', async () => {
+  let stored
+  const db = database({ records: {
+    async insertOne(document) { stored = structuredClone(document) },
+    async findOne() { return stored },
+    async updateOne(filter, { $set }) { stored.data = structuredClone($set.data) },
+  } })
+  const catalog = await request(db, 'agent-origins')
+  assert.equal(catalog.statusCode, 200)
+  assert.equal(catalog.body.origins.length, 26)
+  assert.equal((await request(database({}), 'agent-origins', 'GET', undefined, { authenticated: false })).statusCode, 401)
+  const input = JSON.parse(readFileSync(new URL('../examples/agent.json', import.meta.url)))
+  input.originSelection = { id: 'investigador' }
+  const created = await request(db, 'agents', 'POST', input)
+  assert.equal(created.statusCode, 201)
+  const { data, _id } = created.body
+  assert.equal(data.caractheristics.origin, 'Investigador')
+  assert.equal(data.habilities.lasts.investigation, 5)
+  assert.equal(data.habilities.lasts.perception, 5)
+  assert.equal(data.habilities.extras.dossier.abilities[0].name, 'Faro para Pistas')
+  assert.equal(data.originSelection, undefined)
+  assert.equal((await request(db, `agents/${_id}`, 'PUT', data)).statusCode, 200)
+  assert.deepEqual((await request(db, `agents/${_id}`)).body.data, data)
+  assert.equal(stored.data.habilities.extras.dossier.abilities.length, 1)
+})
+
 test('criação e edição calculam os máximos e limitam Existência mesmo com valores manuais no pedido', async () => {
   const data = JSON.parse(readFileSync(new URL('../examples/agent.json', import.meta.url)))
   let stored

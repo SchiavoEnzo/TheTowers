@@ -1,10 +1,11 @@
 import { z } from 'zod'
 import { agents } from '../models/agent.model.js'
-import { obj, skillNames } from '../models/shared.js'
+import { obj } from '../models/shared.js'
 import { fail } from '../utils/errors.js'
+import { agentSkillKeys, parseOriginSelection, applyOrigin, trainSkills } from './agent-origin.service.js'
 
 // Ordem Paranormal RPG v1.4, pp. 22–33 e 40–41.
-const skillKeys = [...skillNames.split(' ').filter((key) => key !== 'misticism'), 'investigation']
+const skillKeys = agentSkillKeys
 const classes = [
   {
     id: 'combatente', name: 'Combatente', skillChoices: 1,
@@ -34,15 +35,19 @@ const agentWithClassSelection = agents.extend({
     id: z.enum(classes.map(({ id }) => id)),
     groupSkills: z.array(skill).max(2),
     additionalSkills: z.array(skill).max(10),
+    replacementSkills: z.array(skill).max(2).default([]),
     specialties: z.array(skill).max(2).default([]),
   }),
 })
 
 export function prepareNewAgent(input) {
-  if (!Object.hasOwn(input ?? {}, 'classSelection')) return agents.parse(input)
+  const selection = parseOriginSelection(input?.originSelection)
+  const submitted = input && { ...input }
+  if (submitted) delete submitted.originSelection
+  if (!Object.hasOwn(submitted ?? {}, 'classSelection')) return applyOrigin(agents.parse(submitted), selection)
 
-  const { classSelection, ...data } = agentWithClassSelection.parse(input)
-  const { groupSkills, additionalSkills, specialties } = classSelection
+  const { classSelection, ...data } = agentWithClassSelection.parse(submitted)
+  const { groupSkills, additionalSkills, replacementSkills, specialties } = classSelection
   const preset = classes.find(({ id }) => id === classSelection.id)
   const intellect = data.habilities.main.intelect
   if (!Number.isInteger(intellect) || intellect < 0 || intellect > 3)
@@ -52,10 +57,14 @@ export function prepareNewAgent(input) {
       !preset.skillGroups.every((group, index) => group.includes(groupSkills[index])))
     fail(422, 'Escolha uma perícia de cada grupo da classe.')
 
-  const trained = new Set([...groupSkills, ...additionalSkills])
+  const originSkills = selection?.trained ?? []
+  const replacementCount = groupSkills.filter((key) => originSkills.includes(key)).length
+  const baseSkills = new Set([...originSkills, ...groupSkills])
+  const trained = new Set([...baseSkills, ...additionalSkills, ...replacementSkills])
   const choiceCount = preset.skillChoices + intellect
-  if (additionalSkills.length !== choiceCount || trained.size !== groupSkills.length + choiceCount)
-    fail(422, `Escolha ${choiceCount} perícias adicionais distintas das perícias de classe.`)
+  if (additionalSkills.length !== choiceCount || replacementSkills.length !== replacementCount ||
+      trained.size !== baseSkills.size + choiceCount + replacementCount)
+    fail(422, `Escolha ${choiceCount} perícias adicionais e ${replacementCount} substituições, distintas das perícias de origem e classe.`)
 
   const { count, excludedSkills } = preset.specialty ?? { count: 0, excludedSkills: [] }
   if (specialties.length !== count || new Set(specialties).size !== count ||
@@ -63,26 +72,17 @@ export function prepareNewAgent(input) {
     fail(422, 'Escolha as especialidades entre as perícias treinadas elegíveis da classe.')
 
   const { habilities } = data
-  const dossier = habilities.extras.dossier ?? {}
-  const skills = { ...dossier.skills }
-  for (const key of trained) {
-    const total = habilities.lasts[key] ?? 0
-    const oldTraining = Number.isFinite(skills[key]?.training) ? skills[key].training : total
-    const training = Math.max(oldTraining, 5)
-    const other = total - oldTraining
-    if (!Number.isFinite(training + other)) fail(422, 'Bônus de perícia inválido.')
-    habilities.lasts[key] = training + other
-    skills[key] = { training, other }
-  }
+  trainSkills(habilities, trained)
+  const dossier = habilities.extras.dossier
   const abilities = preset.abilities.map((ability) =>
     ability.name === 'Perito' ? { ...ability, specialties } : ability,
   )
   habilities.extras = {
     ...habilities.extras,
     dossier: {
-      ...dossier, skills, nex: dossier.nex ?? 5,
+      ...dossier, nex: dossier.nex ?? 5,
       abilities: [...abilities, ...(Array.isArray(dossier.abilities) ? dossier.abilities : [])],
     },
   }
-  return { ...data, class: preset.name }
+  return applyOrigin({ ...data, class: preset.name }, selection)
 }
