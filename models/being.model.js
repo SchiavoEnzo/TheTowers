@@ -1,6 +1,7 @@
 import { obj, identity, str, optional, num, numbers, skillNames, ids } from './shared.js'
 import { characterExtras } from './character-extras.model.js'
 import { moneyBalances } from './money.model.js'
+import { superAffinity, superPoints } from './super-ability.model.js'
 
 const currentAttributes = ['pv', 'dp', 'shield', 'defense', 'sanity', 'ammo']
 
@@ -12,6 +13,8 @@ export const being = obj({
     defense: num.default(0),
     pary: num.optional(),
     dodge: num.optional(),
+    'promone-field': superPoints.optional(),
+    'promone-capacity': superPoints.optional(),
     ...Object.fromEntries(
       currentAttributes.map((name) => [`current-${name}`, num.optional()]),
     ),
@@ -22,7 +25,8 @@ export const being = obj({
     return attributes
   }),
   habilities: obj({
-    naturals: obj(numbers('inteligence wisdom existance')),
+    naturals: obj({ ...numbers('inteligence wisdom existance'), inteligence: superPoints, wisdom: superPoints }),
+    'super-ability-affinity': superAffinity.optional(),
     main: obj(numbers('intelect strengh agility charisma willing')),
     lasts: obj({ ...numbers(skillNames), investigation: num.optional() }),
     'atained-objects': ids.default([]),

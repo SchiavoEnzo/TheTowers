@@ -13,6 +13,16 @@ A API fica em http://localhost:3000/api. A raiz `/` não possui interface e reto
 
 ## Organização do backend
 
+### Super habilidade e promones
+
+O modelo de personagem aceita `habilities.super-ability-affinity` (`inteligence` ou `wisdom`), `atributes.promone-field` e `atributes.promone-capacity`. A criação web exige a facilidade e começa os dois valores de promone em zero. Fichas anteriores continuam válidas sem os campos e podem escolher a facilidade na personalização. Uma facilidade já escolhida não pode ser trocada.
+
+Cada novo avanço de 5% de NEX concede +1 em Inteligência e +1 em Sabedoria. Os bônus automáticos são `Intelecto = piso(Inteligência / 5) + piso(Sabedoria / 15)` e `Vontade = piso(Sabedoria / 5) + piso(Inteligência / 15)`, somados por diferença aos valores existentes. Baixar o NEX retira somente os pontos ganhos por esta progressão; restaurá-lo repõe esses pontos. A progressão começa no NEX da criação ou, para fichas antigas, no NEX salvo quando passam a usar a regra, sem ganhos retroativos.
+
+No `PUT` da ficha, `promoneBets: [{ nex, target }]` permite resolver uma aposta por marco alcançado após essa base. `target` pode ser `field`, `capacity` ou `none`. Inteligência favorece o campo e Sabedoria favorece a capacidade: a chance é 60% no favorecido e 25% no outro. Sucesso no favorecido concede 4 pontos no alvo; sucesso no outro, 5; falha concede 2 no escolhido e 1 no outro; `none` não concede promones. É permitido decidir mais tarde sobre um marco ainda não resolvido.
+
+O servidor sorteia com `crypto.randomInt`, grava o resultado na mesma transação da ficha e mantém o histórico em `habilities.extras.dossier.superProgression`. Repetir o comando não repete o sorteio; trocar a escolha de um marco resolvido retorna 409. Baixar e restaurar o NEX desativa e repõe os mesmos ganhos. Valores de promone e histórico enviados pelo cliente não substituem os resultados salvos.
+
 ### Progressão de personagens
 
 Ao editar nível ou NEX, o backend compara a ficha enviada com a versão salva dentro da transação. Cada nível acrescenta 2 PV e 1 Defesa; cada avanço de 5% de NEX acrescenta 4 PV e 3 Sanidade. Reduções revertem essas diferenças. Os recursos atuais recebem o mesmo ajuste para preservar o dano já sofrido; Armadura e Determinação acompanham seus atributos-base. Salvar novamente sem alterar nível/NEX não concede novos ganhos. A criação usa os recursos iniciais informados como ponto de partida.

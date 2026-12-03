@@ -51,7 +51,8 @@ test('nível e NEX aplicam diferenças, preservam dano, revertem ganhos e não r
   const up = await request(path, 'PUT', next)
   assert.equal(up.statusCode, 200)
   assert.deepEqual(up.body.data.atributes, { level: 3, pv: 66, 'current-pv': 56, defense: 12, 'current-defense': 10,
-    shield: 21, 'current-shield': 13.5, sanity: 39, 'current-sanity': 34, dp: 78, 'current-dp': 68, ammo: 12, 'current-ammo': 0 })
+    shield: 21, 'current-shield': 13.5, sanity: 39, 'current-sanity': 34, dp: 78, 'current-dp': 68, ammo: 12, 'current-ammo': 0,
+    'promone-field': 0, 'promone-capacity': 0 })
   for (const name of ['Ataque Especial', 'Técnica Letal', 'Golpe Pesado', 'Aumento de Atributo', 'Poder da origem', 'Habilidade manual'])
     assert.ok(names(up.body.data).includes(name), name)
   const again = await request(path, 'PUT', up.body.data)

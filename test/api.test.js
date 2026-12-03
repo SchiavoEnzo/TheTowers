@@ -212,7 +212,7 @@ test('criação de agentes aplica as três classes base e preserva o fluxo de cl
   const custom = await request(db, 'agents', 'POST', example)
   assert.equal(custom.statusCode, 201)
   assert.equal(custom.body.data.class, example.class)
-  assert.deepEqual(custom.body.data.habilities.extras, {})
+  assert.deepEqual(custom.body.data.habilities.extras, { dossier: { superProgression: { baselineNex: 0, rolls: [] } } })
 })
 
 test('API rejeita perícias repetidas e especialidades de Perito inválidas sem criar ficha', async () => {

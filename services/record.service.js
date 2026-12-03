@@ -7,6 +7,8 @@ import { prepareNewAgent } from './agent-class.service.js'
 import { applyCharacterRules, characterKinds } from '../models/character-rules.js'
 import { isCharacterRulesExempt } from '../database/character-rules.migration.js'
 import { applyCharacterProgression } from './character-progression.service.js'
+import { promoneBets } from '../models/super-ability.model.js'
+import { applySuperAbilityProgression } from './super-ability.service.js'
 
 function accessFilter(kind, user) {
   return kind === 'campaigns' ? { kind, ...member(user) } : { kind, owner: user }
@@ -31,7 +33,12 @@ export async function listRecords(db, user, kind, query) {
 }
 
 export async function saveRecord(db, user, kind, input, key) {
-  const parsed = kind === 'agents' && !key ? prepareNewAgent(input) : schemas[kind].parse(input)
+  const character = characterKinds.includes(kind)
+  const submitted = character && input && { ...input }
+  const bets = character ? promoneBets.parse(input?.promoneBets ?? []) : []
+  if (submitted) delete submitted.promoneBets
+  const payload = character ? submitted : input
+  const parsed = kind === 'agents' && !key ? prepareNewAgent(payload) : schemas[kind].parse(payload)
   const records = db.collection('records')
   const own = { kind, owner: user }
   return db.client.withSession((session) => session.withTransaction(async () => {
@@ -40,6 +47,7 @@ export async function saveRecord(db, user, kind, input, key) {
     let data = parsed
     if (characterKinds.includes(kind)) {
       const progressed = applyCharacterProgression(parsed, previous?.data, input.atributes, { agent: kind === 'agents' })
+      applySuperAbilityProgression(progressed.data, previous?.data, bets)
       data = isCharacterRulesExempt(db, key) ? progressed.data : applyCharacterRules(progressed.data, progressed.submittedAttributes)
     }
     await validateRefs(records, kind, data, user, previous, session)
