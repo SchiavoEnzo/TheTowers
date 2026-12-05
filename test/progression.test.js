@@ -173,3 +173,18 @@ test('habilidade manual com nome igual ao de uma habilidade de classe é preserv
   const saved = await request('agents/' + created.body._id, 'PUT', changed)
   assert.ok(saved.body.data.habilities.extras.dossier.abilities.some((entry) => entry.name === custom.name && entry.description === custom.description && !entry.progression))
 })
+
+test('habilidade completa importada mantém seus campos mesmo quando coincide com uma habilidade de classe antiga', async () => {
+  const { request } = fixture()
+  const created = await request('agents', 'POST', agent('Combatente', 5))
+  const copy = structuredClone(created.body.data)
+  const imported = { name: 'Ataque Especial', description: 'Ao atacar, gaste 2 PE para somar +5 ao teste de ataque ou ao dano.',
+    category: 'ability', extras: { rules: { type: 'class', classes: ['combatente'], minNex: 5, peCost: '2 PE' },
+      source: { type: 'community' } } }
+  copy.habilities.extras.dossier.abilities.push(imported)
+  const saved = await request('agents/' + created.body._id, 'PUT', copy)
+  assert.equal(saved.statusCode, 200)
+  const abilities = saved.body.data.habilities.extras.dossier.abilities
+  assert.deepEqual(abilities.find(({ category }) => category === 'ability'), imported)
+  assert.ok(abilities.some(({ name, progression }) => name === imported.name && progression))
+})

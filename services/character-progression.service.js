@@ -39,7 +39,7 @@ function synchronizeAbilities(data, previous) {
   const baseNames = new Set(progressionAbilities.filter(({ rules }) => rules.type === 'class' && rules.minNex === 5 &&
     (rules.classes.includes(classId) || rules.classes.includes(previousClass))).map(({ name }) => name))
   const legacyBases = agentClassCatalog.classes.filter(({ id }) => id === classId || id === previousClass).flatMap(({ abilities }) => abilities)
-  const manual = entries.filter((entry) => !entry?.progression && (entry?.origin || !baseNames.has(entry?.name) ||
+  const manual = entries.filter((entry) => !entry?.progression && (entry?.category === 'ability' || entry?.origin || !baseNames.has(entry?.name) ||
     !legacyBases.some(({ name, description }) => name === entry.name && description === entry.description)))
   if (!classId) {
     if (entries.some((entry) => entry?.progression) || manual.length !== entries.length)
@@ -60,7 +60,7 @@ function synchronizeAbilities(data, previous) {
 
   const managed = []
   function add(template, slotNex, choice) {
-    const old = [...entries, ...oldEntries].find((entry) => entry?.name === template.name && !entry.origin)
+    const old = [...entries, ...oldEntries].find((entry) => entry?.name === template.name && !entry.origin && entry.category !== 'ability')
     managed.push({ name: template.name,
       description: template.description + (choice ? ` Escolha: ${choice}.` : '') +
         (template.rules.prerequisites ? ` Pré-requisitos: ${template.rules.prerequisites}.` : ''),
