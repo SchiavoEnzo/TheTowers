@@ -17,6 +17,17 @@ export const campaignsController = {
     await campaigns.addAgent(db, user, params.id, req.body)
     return res.status(204).end()
   },
+  async removeAgent({ db, user, params, req, res }) {
+    await campaigns.removeCampaignAgent(db, user, params.id, req.body)
+    return res.status(204).end()
+  },
+  async members({ db, user, params, res }) {
+    return res.json(await campaigns.listCampaignMembers(db, user, params.id))
+  },
+  async removeMember({ db, user, params, req, res }) {
+    await campaigns.removeCampaignMember(db, user, params.id, req.body)
+    return res.status(204).end()
+  },
   async rolls({ db, user, params, res }) {
     return res.json(await campaigns.listEvents(db, user, params.id, 'rolls'))
   },

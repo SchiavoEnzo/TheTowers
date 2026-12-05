@@ -188,3 +188,29 @@ test('habilidade completa importada mantém seus campos mesmo quando coincide co
   assert.deepEqual(abilities.find(({ category }) => category === 'ability'), imported)
   assert.ok(abilities.some(({ name, progression }) => name === imported.name && progression))
 })
+
+test('edição de habilidade automática pertence à ficha e reaparece ao restaurar o NEX', async () => {
+  const { request } = fixture()
+  const data = agent('Especialista', 5)
+  data.habilities.extras.dossier.abilities.push({ name: 'Perito', description: 'Antiga', specialties: ['science', 'medicine'] })
+  const first = await request('agents', 'POST', data)
+  const second = await request('agents', 'POST', data)
+  const path = `agents/${first.body._id}`
+  const saved = structuredClone(first.body.data)
+  const { progression, specialties } = saved.habilities.extras.dossier.abilities.find(({ name }) => name === 'Perito')
+  const key = `${progression.classId}:${progression.templateId}:${progression.nex}`
+  const override = { name: 'Perito da Torre', description: 'Descrição individual', specialties, extras: { rules: { peCost: '1 PE' } } }
+  saved.habilities.extras.dossier.abilityOverrides = { [key]: override }
+  const edited = await request(path, 'PUT', saved)
+  assert.equal(edited.statusCode, 200)
+  assert.deepEqual(edited.body.data.habilities.extras.dossier.abilities.find(({ name }) => name === override.name),
+    { ...override, category: 'ability', progression })
+  assert.ok(names((await request(`agents/${second.body._id}`)).body.data).includes('Perito'))
+  edited.body.data.habilities.extras.dossier.nex = 0
+  const lowered = await request(path, 'PUT', edited.body.data)
+  assert.ok(!names(lowered.body.data).includes(override.name))
+  lowered.body.data.habilities.extras.dossier.nex = 5
+  const restored = await request(path, 'PUT', lowered.body.data)
+  assert.deepEqual(restored.body.data.habilities.extras.dossier.abilities.find(({ name }) => name === override.name),
+    { ...override, category: 'ability', progression })
+})

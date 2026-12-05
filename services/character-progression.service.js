@@ -60,11 +60,15 @@ function synchronizeAbilities(data, previous) {
 
   const managed = []
   function add(template, slotNex, choice) {
-    const old = [...entries, ...oldEntries].find((entry) => entry?.name === template.name && !entry.origin && entry.category !== 'ability')
+    const old = [...entries, ...oldEntries].find((entry) => entry?.progression
+      ? entry.progression.templateId === template.id && entry.progression.nex === slotNex
+      : entry?.name === template.name && !entry.origin && entry.category !== 'ability')
+    const override = dossier.abilityOverrides?.[`${classId}:${template.id}:${slotNex}`]
     managed.push({ name: template.name,
       description: template.description + (choice ? ` Escolha: ${choice}.` : '') +
         (template.rules.prerequisites ? ` Pré-requisitos: ${template.rules.prerequisites}.` : ''),
       ...(template.name === 'Perito' && Array.isArray(old?.specialties) ? { specialties: old.specialties } : {}),
+      ...(override ? { ...override, category: 'ability' } : {}),
       progression: { classId, templateId: template.id, nex: slotNex },
     })
   }
