@@ -10,7 +10,7 @@ const first = 'd'.repeat(24), second = 'e'.repeat(24), foreign = 'f'.repeat(24)
 const template = JSON.parse(readFileSync(new URL('../examples/agent.json', import.meta.url)))
 const type = { _id: typeId, kind: 'money', owner: user, data: { name: 'Créditos', desc: 'Moeda das torres' } }
 
-function fixture(extra = []) {
+function fixture(extra = [], templates = []) {
   const state = { docs: [structuredClone(type), ...[first, second, foreign].map((_id) => ({
     _id, kind: 'agents', owner: _id === foreign ? other : user, data: structuredClone(template),
   })), ...structuredClone(extra)] }
@@ -48,7 +48,8 @@ function fixture(extra = []) {
     },
     async deleteOne(filter) { state.docs = state.docs.filter((doc) => !matches(doc, filter)) },
   }
-  const db = { collection: () => records, client: { withSession: (callback) => callback({ async withTransaction(transaction) {
+  const publicRecords = { async findOne(filter) { return structuredClone(templates.find((doc) => matches(doc, filter)) || null) } }
+  const db = { collection: (name) => name === 'public' ? publicRecords : records, client: { withSession: (callback) => callback({ async withTransaction(transaction) {
     const snapshot = structuredClone(state.docs)
     try { return await transaction() } catch (error) { state.docs = snapshot; throw error }
   } }) } }
@@ -154,6 +155,41 @@ test('PUT da ficha salva e remove quantias em conjunto e rejeita saldos sem vín
   data.habilities['money-balances'] = {}
   assert.equal((await request(`agents/${first}`, 'PUT', data)).statusCode, 200)
   assert.equal((await request(`money/${typeId}`, 'DELETE')).statusCode, 204)
+})
+
+test('cria uma moeda com saldo em uma transação e reaproveita o tipo se a requisição for repetida', async () => {
+  const { request, state, character } = fixture()
+  const id = '3'.repeat(24), path = `money/${id}/balance`
+  const data = { name: 'Prata', desc: 'Cunhada na torre' }
+  const input = { character: first, kind: 'agents', amount: 2.5, creation: { source: 'new', data } }
+  assert.equal((await request(path, 'PUT', { ...input, character: foreign })).statusCode, 404)
+  assert.equal((await request(`money/${id}`)).statusCode, 404)
+  for (let retry = 0; retry < 2; retry++) assert.equal((await request(path, 'PUT', input)).statusCode, 200)
+  assert.equal(state.docs.filter((doc) => doc._id === id).length, 1)
+  const saved = await request(`money/${id}`)
+  assert.deepEqual(saved.body.data, data)
+  assert.equal(saved.body.moneyCreatedFor, undefined)
+  assert.deepEqual(character().habilities.money, [id])
+  assert.equal(character().habilities['money-balances'][id], 2.5)
+  assert.deepEqual(character(second).habilities.money, [])
+})
+
+test('copia moeda pública no salvamento da ficha e reverte a cópia se outro vínculo falhar', async () => {
+  const templateId = '4'.repeat(24), id = '5'.repeat(24), missing = '6'.repeat(24)
+  const data = { name: 'Coroa', desc: 'Moeda de circulação pública' }
+  const { request, character } = fixture([], [{ _id: templateId, kind: 'money', data }])
+  const edited = structuredClone(character())
+  edited.habilities.money = [id, missing]
+  edited.habilities['money-balances'] = { [id]: 0 }
+  edited.moneyCreations = [{ id, creation: { source: 'public', templateId } }]
+  assert.equal((await request(`agents/${first}`, 'PUT', edited)).statusCode, 422)
+  assert.equal((await request(`money/${id}`)).statusCode, 404)
+  assert.deepEqual(character().habilities.money, [])
+  edited.habilities.money = [id]
+  assert.equal((await request(`agents/${first}`, 'PUT', edited)).statusCode, 200)
+  assert.deepEqual((await request(`money/${id}`)).body.data, data)
+  assert.equal(character().habilities['money-balances'][id], 0)
+  assert.equal(character().moneyCreations, undefined)
 })
 
 test('Homebrew reúne objetos, dinheiro e rituais com busca, filtros, paginação e propriedade', async () => {
