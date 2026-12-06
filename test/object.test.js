@@ -6,6 +6,7 @@ import { dispatch } from '../routes/index.js'
 import { handleApiError } from '../utils/errors.js'
 
 const input = {
+  category: 'VII', weight: 1.5,
   caractheristics: { name: 'Lanterna', desc: 'Ilumina o caminho', age: '2 anos', formation: 'Metal',
     origin: 'Torre', personality: 'Instável', history: 'Encontrada nas ruínas' },
   atributes: { status: 'Intacta', level: 0, dp: -1, sanity: 2.5, pv: 10,
@@ -16,10 +17,10 @@ const user = 'a'.repeat(24), other = 'b'.repeat(24)
 
 test('modelo base de objetos preserva todos os campos e aceita atributos opcionais ausentes', () => {
   assert.deepEqual(schemas.objects.parse(input), input)
-  const minimal = { caractheristics: { name: 'Pedra', desc: 'Pedra comum', age: 'Antiga', formation: 'Natural' },
+  const minimal = { category: 'I', weight: 0, caractheristics: { name: 'Pedra', desc: 'Pedra comum', age: 'Antiga', formation: 'Natural' },
     atributes: { status: 'Intacta', benefits: { desc: 'Nenhum', status: 'Inativo' } } }
   assert.deepEqual(schemas.objects.parse(minimal), minimal)
-  for (const path of [['caractheristics', 'name'], ['caractheristics', 'desc'], ['caractheristics', 'age'],
+  for (const path of [['category'], ['weight'], ['caractheristics', 'name'], ['caractheristics', 'desc'], ['caractheristics', 'age'],
     ['caractheristics', 'formation'], ['atributes', 'status'], ['atributes', 'benefits', 'desc'], ['atributes', 'benefits', 'status']]) {
     const invalid = structuredClone(input)
     const target = path.slice(0, -1).reduce((value, key) => value[key], invalid)
@@ -31,6 +32,8 @@ test('modelo base de objetos preserva todos os campos e aceita atributos opciona
     invalid.atributes.damage.physical = value
     assert.equal(schemas.objects.safeParse(invalid).success, false)
   }
+  assert.equal(schemas.objects.safeParse({ ...input, category: 'VIII' }).success, false)
+  assert.equal(schemas.objects.safeParse({ ...input, weight: -1 }).success, false)
 })
 
 test('fichas validam objetos completos e preservam notas de inventário legadas e extras', () => {
@@ -40,6 +43,8 @@ test('fichas validam objetos completos e preservam notas de inventário legadas 
     const { class: role, ...data } = structuredClone(agent)
     if (schema === schemas.agents) data.class = role
     if (schema === schemas.threats) data.vd = 80
+    assert.equal(schema.parse({ ...data, space: 5.5 }).space, 5.5)
+    assert.equal(schema.safeParse({ ...data, space: -1 }).success, false)
     data.habilities.extras = { custom: 'preservar', dossier: { inventory: [structuredClone(entry), { name: 'Antigo', description: 'Nota' }] } }
     assert.deepEqual(schema.parse(data).habilities.extras, data.habilities.extras)
     data.habilities.extras.dossier.inventory[0].atributes.damage.physical = '2d6'

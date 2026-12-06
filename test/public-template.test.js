@@ -5,7 +5,9 @@ import { dispatch } from '../routes/index.js'
 import { handleApiError } from '../utils/errors.js'
 import { schemas } from '../models/index.js'
 import { ordemClassAbilities } from '../data/ordem-class-abilities.js'
-import { seedPublicTemplates, publicSeedId } from '../database/public-templates.seed.js'
+import { ordemRituals } from '../data/ordem-rituals.js'
+import { ordemParanormalPowers, ordemRitualReferences } from '../data/ordem-paranormal-powers.js'
+import { seedPublicTemplates, publicSeedId, paranormalSeedId } from '../database/public-templates.seed.js'
 
 const user = 'a'.repeat(24), other = 'b'.repeat(24)
 async function request(db, path, method = 'GET', body, query = {}, actor = user) {
@@ -76,11 +78,33 @@ test('seed é repetível, completa cargas parciais e preserva modelos já public
   preserved.data.desc = 'Descrição já existente'
   publicRows.set(preserved._id, preserved)
   await seedPublicTemplates(db)
-  assert.equal(publicRows.size, 104)
+  assert.equal(publicRows.size, 219)
   assert.equal(publicRows.get(preserved._id).data.desc, 'Descrição já existente')
   assert.deepEqual(migrations.get(publicSeedId), { completed: true, count: 104 })
+  assert.deepEqual(migrations.get(paranormalSeedId), { completed: true, count: 115 })
   await seedPublicTemplates(db)
-  assert.equal(publicRows.size, 104)
+  assert.equal(publicRows.size, 219)
+})
+
+test('carga das páginas 114–143 roda em banco com a carga anterior já concluída', async () => {
+  const { db, publicRows, migrations, filters } = memory()
+  migrations.set(publicSeedId, { completed: true, count: 104 })
+  await seedPublicTemplates(db)
+  assert.deepEqual([ordemRituals.length, ordemParanormalPowers.length, ordemRitualReferences.length], [82, 22, 11])
+  assert.equal(publicRows.size, 115)
+  for (const row of publicRows.values()) {
+    assert.deepEqual(schemas.homebrews.parse(row.data), row.data)
+    assert.deepEqual(row.source.printedRange, [114, 143])
+    assert.ok(row.source.page >= 114 && row.source.page <= 143)
+  }
+  await request(db, 'public', 'GET', undefined, { category: 'ritual' })
+  assert.equal(filters[0]['data.category'], 'ritual')
+  const weapon = ordemRituals.find(({ data }) => data.name === 'Amaldiçoar Arma')
+  const copy = await request(db, `public/${weapon._id}/copy`, 'POST')
+  assert.equal(copy.statusCode, 201)
+  assert.deepEqual(copy.body.data.elements, ['Conhecimento', 'Energia', 'Morte', 'Sangue'])
+  assert.equal(copy.body.data.extras.peCost, 1)
+  assert.equal(copy.body.data.extras.source.page, 124)
 })
 
 test('consulta pública exige login e permite pesquisar categoria, classe, trilha e paginação pelo Homebrew', async () => {

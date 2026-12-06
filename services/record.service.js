@@ -9,6 +9,8 @@ import { isCharacterRulesExempt } from '../database/character-rules.migration.js
 import { applyCharacterProgression } from './character-progression.service.js'
 import { promoneBets } from '../models/super-ability.model.js'
 import { applySuperAbilityProgression } from './super-ability.service.js'
+import { isDeepStrictEqual } from 'node:util'
+import { storedObjects } from '../models/object.model.js'
 
 function accessFilter(kind, user) {
   return kind === 'campaigns' ? { kind, ...member(user) } : { kind, owner: user }
@@ -32,19 +34,38 @@ export async function listRecords(db, user, kind, query) {
   return documents.map(visible)
 }
 
-export async function saveRecord(db, user, kind, input, key) {
+function validateInventory(data, previous) {
+  const legacy = [...(previous?.habilities.extras.dossier?.inventory ?? [])]
+  for (const entry of data.habilities.extras.dossier?.inventory ?? []) {
+    const { name, description, ...object } = entry
+    if (entry.category !== undefined && entry.weight !== undefined) continue
+    // The dossier derives these aliases for existing structured objects.
+    const matching = legacy.findIndex((saved) => {
+      const { name: savedName, description: savedDescription, ...stored } = saved
+      return (stored.caractheristics?.name ?? savedName) === (object.caractheristics?.name ?? name) &&
+        (stored.caractheristics?.desc ?? savedDescription ?? '') === (object.caractheristics?.desc ?? description ?? '') &&
+        isDeepStrictEqual(stored, object)
+    })
+    if (matching < 0) fail(422, 'Informe a categoria e o peso dos objetos do inventário.')
+    legacy.splice(matching, 1)
+  }
+}
+
+export async function saveRecord(db, user, kind, input, key, { copyingTemplate = false } = {}) {
   const character = characterKinds.includes(kind)
   const submitted = character && input && { ...input }
   const bets = character ? promoneBets.parse(input?.promoneBets ?? []) : []
   if (submitted) delete submitted.promoneBets
   const payload = character ? submitted : input
-  const parsed = kind === 'agents' && !key ? prepareNewAgent(payload) : schemas[kind].parse(payload)
+  const schema = copyingTemplate && kind === 'objects' ? storedObjects : schemas[kind]
+  const parsed = kind === 'agents' && !key ? prepareNewAgent(payload) : schema.parse(payload)
   const records = db.collection('records')
   const own = { kind, owner: user }
   return db.client.withSession((session) => session.withTransaction(async () => {
     const previous = key && await records.findOne({ ...own, _id: key }, { session })
     if (key && !previous) fail(404, 'Registro indisponível')
     let data = parsed
+    if (character && !copyingTemplate) validateInventory(data, previous?.data)
     if (characterKinds.includes(kind)) {
       const progressed = applyCharacterProgression(parsed, previous?.data, input.atributes, { agent: kind === 'agents' })
       applySuperAbilityProgression(progressed.data, previous?.data, bets)

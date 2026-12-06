@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { obj, identity, str, num, optional } from './shared.js'
 
-export const objects = obj({
+const objectDetails = obj({
   caractheristics: obj({ ...identity, desc: str }),
   atributes: obj({
     level: num.optional(),
@@ -20,11 +20,20 @@ export const objects = obj({
   }),
 })
 
+const carryingFields = {
+  category: z.enum(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']),
+  weight: num.nonnegative(),
+}
+export const objects = objectDetails.extend(carryingFields)
+export const storedObjects = objects.partial({ category: true, weight: true })
+
 // Legacy inventory notes remain readable; structured entries use the object contract.
 export const inventoryEntry = z.object({ name: str, description: z.string().max(8192).optional() })
   .passthrough().superRefine((entry, context) => {
-    if (entry.caractheristics === undefined && entry.atributes === undefined) return
-    const parsed = objects.safeParse({ caractheristics: entry.caractheristics, atributes: entry.atributes })
+    if (entry.caractheristics === undefined && entry.atributes === undefined &&
+        entry.category === undefined && entry.weight === undefined) return
+    const parsed = storedObjects.safeParse({ caractheristics: entry.caractheristics, atributes: entry.atributes,
+      category: entry.category, weight: entry.weight })
     if (!parsed.success) for (const issue of parsed.error.issues) context.addIssue(issue)
     if (entry.caractheristics?.name !== entry.name) context.addIssue({
       code: 'custom', path: ['name'], message: 'O nome deve corresponder ao nome do objeto.',

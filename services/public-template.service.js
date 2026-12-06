@@ -41,9 +41,9 @@ export async function getPublicTemplate(db, key) {
 
 export async function copyPublicTemplate(db, user, key) {
   const document = await getPublicTemplate(db, key)
-  const data = templateData(document.kind, document.data)
+  const data = templateData(document.kind, document.data, true)
   if (document.kind === 'homebrews' && document.source) data.extras.source = document.source
-  return saveRecord(db, user, document.kind, data)
+  return saveRecord(db, user, document.kind, data, undefined, { copyingTemplate: true })
 }
 
 export async function publishTemplate(db, user, input) {

@@ -6,6 +6,7 @@ import { superAffinity, superPoints } from './super-ability.model.js'
 const currentAttributes = ['pv', 'dp', 'shield', 'defense', 'sanity', 'ammo']
 
 export const being = obj({
+  space: num.nonnegative().optional(),
   caractheristics: obj({ ...identity, 'player-name': str, wishes: optional }),
   atributes: obj({
     ...numbers('level dp sanity pv shield ammo'),

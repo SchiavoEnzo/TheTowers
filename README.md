@@ -43,7 +43,9 @@ A coleção `public` do mesmo banco armazena cópias independentes de modelos de
 
 O seed contém 104 habilidades distintas das páginas **impressas 23–34** do PDF fornecido, com custos, pré-requisitos, classe, trilha, NEX mínimo e referência à página. Poderes comuns a várias classes são compartilhados. O final de Absorver Agonia, iniciado na p. 34, foi completado pela continuação na p. 35; habilidades que começam na p. 35 ficam fora deste recorte.
 
-Os dados estão em `data/ordem-class-abilities.js`. O catálogo é instalado na primeira conexão ao banco; também é possível executar `npm run seed:public` para instalar e `node scripts/seed-public.js --validate` para validar sem conectar. A carga usa IDs estáveis e `$setOnInsert`, pode retomar uma execução parcial e preserva modelos existentes. Cópias de ameaças não transportam vínculos de inventário nem saldos pessoais.
+As páginas **impressas 114–143** acrescentam 82 rituais, 22 poderes paranormais e 11 referências de regras, com resumos e páginas de origem. Os rituais aparecem na categoria Rituais. Os poderes e as referências aparecem em Habilidades.
+
+O catálogo é instalado na primeira conexão ao banco. Também é possível executar `npm run seed:public` para instalar e `node scripts/seed-public.js --validate` para validar sem conectar. As cargas têm marcadores separados, usam IDs estáveis e `$setOnInsert`, podem retomar uma execução parcial e preservam modelos existentes. Cópias de ameaças são independentes do inventário e dos saldos pessoais.
 
 O catálogo autenticado `GET /api/agent-origins` contém as 26 origens do PDF de Ordem Paranormal (páginas impressas 16–21). No `POST /api/agents`, envie `originSelection: { id, skills: [], choices: {} }` para cadastrar automaticamente a origem, os dois treinamentos de +5 e o poder no dossiê. `skills` é usado apenas pelo Amnésico, com duas perícias definidas pelo mestre. Engenheiro exige `choices.item`, Operário exige `choices.weapon` e Cultista Arrependido exige `choices.paranormalPower` e `choices.powerDescription`.
 

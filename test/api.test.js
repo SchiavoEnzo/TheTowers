@@ -344,6 +344,58 @@ test('edição de campanha mantém agentes de jogadores já vinculados e valida 
   ])
 })
 
+test('agente salva espaço e objetos completos preservando itens antigos do inventário', async () => {
+  const data = JSON.parse(readFileSync(new URL('../examples/agent.json', import.meta.url)))
+  const legacy = { name: 'Anotação antiga' }
+  data.habilities.extras.dossier = { inventory: [legacy] }
+  let stored = { _id: agentId, kind: 'agents', owner: user, data }
+  const db = database({ records: {
+    async findOne() { return structuredClone(stored) },
+    async updateOne(filter, { $set }) { stored = { ...stored, ...structuredClone($set) } },
+  } })
+  const path = `agents/${agentId}`
+  const next = structuredClone(data)
+  const inventory = next.habilities.extras.dossier.inventory
+  inventory[0].description = ''
+  const object = {
+    name: 'Lanterna', category: 'II',
+    caractheristics: { name: 'Lanterna', desc: 'Ilumina', age: 'Nova', formation: 'Metal' },
+    atributes: { status: 'Intacta', benefits: { desc: 'Luz', status: 'Ativo' } },
+  }
+  inventory.push(object)
+  next.space = 2
+  assert.equal((await request(db, path, 'PUT', next)).statusCode, 422)
+  object.weight = 3
+  assert.equal((await request(db, path, 'PUT', next)).statusCode, 200)
+  assert.equal(stored.data.space, 2)
+  assert.deepEqual(stored.data.habilities.extras.dossier.inventory, inventory)
+})
+
+test('exclusão de agente ou ameaça exige propriedade e ausência de vínculos', async () => {
+  for (const kind of ['agents', 'threats']) {
+    let record = { _id: recordId, owner: user, kind }
+    let linked = true
+    const db = database({ records: {
+      async findOne(filter) {
+        if (filter.$or) return linked ? { _id: other } : null
+        return record && filter._id === record._id && filter.owner === record.owner && filter.kind === record.kind ? record : null
+      },
+      async deleteOne(filter) {
+        assert.deepEqual(filter, { _id: recordId, owner: user, kind })
+        record = null
+      },
+    } })
+    const path = `${kind}/${recordId}`
+    assert.equal((await request(db, path, 'DELETE')).statusCode, 409)
+    linked = false
+    record.owner = other
+    assert.equal((await request(db, path, 'DELETE')).statusCode, 404)
+    record.owner = user
+    assert.equal((await request(db, path, 'DELETE')).statusCode, 204)
+    assert.equal((await request(db, path, 'GET')).statusCode, 404)
+  }
+})
+
 test('exclusão impede registros vinculados e remove eventos ao excluir campanha', async () => {
   let linked = true, eventsRemoved = false, removed = false
   const db = database({
