@@ -454,6 +454,40 @@ test('apenas o mestre gera convites e os códigos são gravados como hash', asyn
   assert.deepEqual(updated.update, { $addToSet: { members: user } })
 })
 
+test('apenas o mestre lista e remove participantes e pode desvincular um agente', async () => {
+  const remaining = 'f'.repeat(24), otherAgent = '1'.repeat(24)
+  const campaign = { owner: other, members: [user, remaining], data: { users: [agentId, otherAgent] } }
+  const accounts = { find(filter, options) {
+    assert.deepEqual(filter._id.$in.map((id) => id.toString()), [other, remaining])
+    assert.deepEqual(options.projection, { 'profile.name': 1 })
+    return { async toArray() { return [{ _id: new ObjectId(other), profile: { name: 'Jogadora' } }] } }
+  } }
+  const writes = []
+  const records = {
+    async findOne() { return campaign },
+    find(filter) {
+      assert.deepEqual(filter, { kind: 'agents', owner: other, _id: { $in: [agentId, otherAgent] } })
+      return { async toArray() { return [{ _id: agentId }] } }
+    },
+    async updateOne(filter, update) { writes.push({ filter, update }) },
+  }
+  const db = database({ records, accounts })
+  const path = `campaigns/${recordId}`
+  assert.equal((await request(db, `${path}/members`)).statusCode, 403)
+  assert.equal((await request(db, `${path}/members`, 'DELETE', { member: remaining })).statusCode, 403)
+  assert.equal((await request(db, `${path}/agents`, 'DELETE', { agent: agentId })).statusCode, 403)
+  campaign.owner = user
+  campaign.members = [user, other, remaining]
+  assert.deepEqual((await request(db, `${path}/members`)).body, [{ id: other, name: 'Jogadora' }, { id: remaining, name: null }])
+  assert.equal((await request(db, `${path}/members`, 'DELETE', { member: user })).statusCode, 422)
+  assert.equal((await request(db, `${path}/members`, 'DELETE', { member: other })).statusCode, 204)
+  assert.equal((await request(db, `${path}/agents`, 'DELETE', { agent: otherAgent })).statusCode, 204)
+  assert.deepEqual(writes, [
+    { filter: { _id: recordId, kind: 'campaigns', owner: user }, update: { $pull: { members: other, 'data.users': { $in: [agentId] } } } },
+    { filter: { _id: recordId, kind: 'campaigns', owner: user }, update: { $pull: { 'data.users': otherAgent } } },
+  ])
+})
+
 test('combates exigem o mestre e preservam uma cópia das ameaças da campanha', async () => {
   let owner = other, saved
   const sheet = { caractheristics: { name: 'Ameaça' } }

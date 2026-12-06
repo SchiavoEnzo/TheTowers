@@ -11,6 +11,8 @@ import { promoneBets } from '../models/super-ability.model.js'
 import { applySuperAbilityProgression } from './super-ability.service.js'
 import { isDeepStrictEqual } from 'node:util'
 import { storedObjects } from '../models/object.model.js'
+import { moneyCreations } from '../models/money.model.js'
+import { createCharacterMoneyType } from './money.service.js'
 
 function accessFilter(kind, user) {
   return kind === 'campaigns' ? { kind, ...member(user) } : { kind, owner: user }
@@ -55,10 +57,16 @@ export async function saveRecord(db, user, kind, input, key, { copyingTemplate =
   const character = characterKinds.includes(kind)
   const submitted = character && input && { ...input }
   const bets = character ? promoneBets.parse(input?.promoneBets ?? []) : []
-  if (submitted) delete submitted.promoneBets
+  const coins = character ? moneyCreations.parse(input?.moneyCreations ?? []) : []
+  if (submitted) {
+    delete submitted.promoneBets
+    delete submitted.moneyCreations
+  }
   const payload = character ? submitted : input
   const schema = copyingTemplate && kind === 'objects' ? storedObjects : schemas[kind]
   const parsed = kind === 'agents' && !key ? prepareNewAgent(payload) : schema.parse(payload)
+  if (coins.length && (!key || coins.some(({ id }) => !Object.hasOwn(parsed.habilities['money-balances'] ?? {}, id))))
+    fail(422, 'Informe a quantidade das novas moedas da ficha.')
   const records = db.collection('records')
   const own = { kind, owner: user }
   return db.client.withSession((session) => session.withTransaction(async () => {
@@ -71,6 +79,7 @@ export async function saveRecord(db, user, kind, input, key, { copyingTemplate =
       applySuperAbilityProgression(progressed.data, previous?.data, bets)
       data = isCharacterRulesExempt(db, key) ? progressed.data : applyCharacterRules(progressed.data, progressed.submittedAttributes)
     }
+    for (const { id, creation } of coins) await createCharacterMoneyType(db, user, key, id, creation, session)
     await validateRefs(records, kind, data, user, previous, session)
     if (key) {
       await records.updateOne({ ...own, _id: key }, { $set: { data } }, { session })

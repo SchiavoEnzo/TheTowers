@@ -1,17 +1,56 @@
 import { randomInt } from 'node:crypto'
+import { ObjectId } from 'mongodb'
 import { z } from 'zod'
-import { combat, joinedAgent, roll } from '../models/event.model.js'
+import { campaignMember, combat, joinedAgent, roll } from '../models/event.model.js'
 import { fail } from '../utils/errors.js'
 import { digest, token } from '../utils/crypto.js'
 import { member, newId, visible } from '../utils/records.js'
 import { validateRefs } from '../utils/references.js'
 
-async function getCampaign(db, user, campaignId) {
+async function getCampaign(db, user, campaignId, session) {
   const campaign = await db.collection('records').findOne({
     _id: campaignId, kind: 'campaigns', ...member(user),
-  })
+  }, { session })
   if (!campaign) fail(404, 'Campanha indisponível')
   return campaign
+}
+
+async function managedCampaign(db, user, campaignId, session) {
+  const campaign = await getCampaign(db, user, campaignId, session)
+  if (campaign.owner !== user) fail(403, 'Apenas o mestre pode gerenciar os participantes')
+  return campaign
+}
+
+export async function listCampaignMembers(db, user, campaignId) {
+  const campaign = await managedCampaign(db, user, campaignId)
+  const members = (campaign.members ?? []).filter((id) => id !== campaign.owner)
+  if (!members.length) return []
+  const accounts = await db.collection('accounts').find({ _id: { $in: members.map((id) => new ObjectId(id)) } },
+    { projection: { 'profile.name': 1 } }).toArray()
+  const names = new Map(accounts.map(({ _id, profile }) => [_id.toString(), profile?.name]))
+  return members.map((id) => ({ id, name: names.get(id) || null }))
+}
+
+export async function removeCampaignMember(db, user, campaignId, input) {
+  const { member: memberId } = campaignMember.parse(input)
+  const records = db.collection('records')
+  await db.client.withSession((session) => session.withTransaction(async () => {
+    const campaign = await managedCampaign(db, user, campaignId, session)
+    if (memberId === campaign.owner) fail(422, 'O mestre é o proprietário da campanha')
+    if (!campaign.members?.includes(memberId)) return
+    const agents = await records.find({ kind: 'agents', owner: memberId, _id: { $in: campaign.data.users } },
+      { projection: { _id: 1 }, session }).toArray()
+    await records.updateOne({ _id: campaignId, kind: 'campaigns', owner: user }, {
+      $pull: { members: memberId, 'data.users': { $in: agents.map(({ _id }) => _id) } },
+    }, { session })
+  }))
+}
+
+export async function removeCampaignAgent(db, user, campaignId, input) {
+  const { agent } = joinedAgent.parse(input)
+  await managedCampaign(db, user, campaignId)
+  await db.collection('records').updateOne({ _id: campaignId, kind: 'campaigns', owner: user },
+    { $pull: { 'data.users': agent } })
 }
 
 export async function joinCampaign(db, user, campaignId, input) {
