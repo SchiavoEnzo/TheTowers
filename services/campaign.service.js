@@ -6,6 +6,7 @@ import { fail } from '../utils/errors.js'
 import { digest, token } from '../utils/crypto.js'
 import { member, newId, visible } from '../utils/records.js'
 import { validateRefs } from '../utils/references.js'
+import { enrollArchitectPlayer, detachArchitectPlayer } from '../architect/service.js'
 
 async function getCampaign(db, user, campaignId, session) {
   const campaign = await db.collection('records').findOne({
@@ -38,6 +39,7 @@ export async function removeCampaignMember(db, user, campaignId, input) {
     const campaign = await managedCampaign(db, user, campaignId, session)
     if (memberId === campaign.owner) fail(422, 'O mestre é o proprietário da campanha')
     if (!campaign.members?.includes(memberId)) return
+    if (campaign.architect) await detachArchitectPlayer(db, campaign, memberId, session)
     const agents = await records.find({ kind: 'agents', owner: memberId, _id: { $in: campaign.data.users } },
       { projection: { _id: 1 }, session }).toArray()
     await records.updateOne({ _id: campaignId, kind: 'campaigns', owner: user }, {
@@ -48,7 +50,8 @@ export async function removeCampaignMember(db, user, campaignId, input) {
 
 export async function removeCampaignAgent(db, user, campaignId, input) {
   const { agent } = joinedAgent.parse(input)
-  await managedCampaign(db, user, campaignId)
+  const campaign = await managedCampaign(db, user, campaignId)
+  if (campaign.architect) fail(422, 'Em The Architect, remova o convidado para desvincular seu agente. O administrador mantém seu próprio agente.')
   await db.collection('records').updateOne({ _id: campaignId, kind: 'campaigns', owner: user },
     { $pull: { 'data.users': agent }, $inc: { revision: 1 } })
 }
@@ -60,6 +63,7 @@ export async function joinCampaign(db, user, campaignId, input) {
     const filter = invitationFilter(campaignId, code)
     const campaign = await records.findOne(filter, { session })
     if (!campaign) fail(404, 'Convite inválido ou expirado')
+    if (campaign.architect) await enrollArchitectPlayer(db, campaign, user, agent, session)
     const users = ids.parse([...new Set([...campaign.data.users, agent])])
     const members = ids.parse([...new Set([...(campaign.members ?? []), ...(campaign.owner === user ? [] : [user])])])
     await validateRefs(records, 'campaigns',
@@ -124,6 +128,7 @@ export async function addAgent(db, user, campaignId, input) {
   const records = db.collection('records')
   await db.client.withSession((session) => session.withTransaction(async () => {
     const campaign = await getCampaign(db, user, campaignId, session)
+    if (campaign.architect) await enrollArchitectPlayer(db, campaign, user, agent, session)
     const users = ids.parse([...new Set([...campaign.data.users, agent])])
     await validateRefs(
       records, 'campaigns',

@@ -13,6 +13,12 @@ A API fica em http://localhost:3000/api. A raiz `/` não possui interface e reto
 
 ## Organização do backend
 
+### The Architect
+
+Motor narrativo multiplayer independente, com estado persistente, rodadas solo/síncronas/assíncronas, regras determinísticas e chat sem IA. O padrão `AI_PROVIDER=mock` permite testar sem chave nem cobrança. A integração real usa o SDK oficial e Responses API exclusivamente no backend; o provedor ChatGPT por assinatura fica desativado até aprovação oficial para hospedagem remota, com autorização adicional para multiplayer.
+
+Veja [diagnóstico, referências, instalação, regras, API, segurança, orçamento e limitações](docs/the-architect.md). As variáveis ficam em `.env.example`. O espaço de cânone inicia vazio. `npm test` cobre o módulo com mocks; `npm run test:mongodb` acrescenta transações concorrentes e retomada por novo processo, somente em coleções temporárias. A interface fica em `/architect` no frontend.
+
 ### Limites de contas e sessões
 
 São permitidas **12 contas no total**, incluindo a demonstração, e **duas sessões ativas por conta**. O terceiro login recebe 409 (`SESSION_LIMIT_REACHED`) sem revogar as duas sessões anteriores. Logout libera uma vaga imediatamente; sessões vencidas não contam, mesmo que o monitor TTL ainda não tenha removido seus documentos. A validade continua sendo de 24 horas. Ao atingir 12 contas, novos cadastros recebem 403 (`ACCOUNT_LIMIT_REACHED`), sem excluir contas existentes.

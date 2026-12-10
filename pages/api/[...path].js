@@ -3,6 +3,7 @@ import { dispatch } from '../../routes/index.js'
 import { handleApiError } from '../../utils/errors.js'
 
 export const config = { api: { bodyParser: { sizeLimit: '128kb' } } }
+export const maxDuration = 120
 
 export default async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store')

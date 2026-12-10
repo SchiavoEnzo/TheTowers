@@ -75,6 +75,8 @@ export async function saveRecord(db, user, kind, input, key, { copyingTemplate =
     const previous = key && await records.findOne({ ...own, _id: key }, { session })
     if (key && !previous) fail(404, 'Registro indisponível')
     if (key) checkRevision(previous, expectedRevision)
+    if (previous?.architect && !isDeepStrictEqual(parsed.users, previous.data.users))
+      fail(422, 'Gerencie os jogadores de The Architect pelos convites e participantes da campanha.')
     let data = parsed
     if (character && !copyingTemplate) validateInventory(data, previous?.data)
     if (characterKinds.includes(kind)) {
@@ -106,6 +108,7 @@ export async function deleteRecord(db, user, kind, key, expectedRevision) {
     const document = await records.findOne(own, { session })
     if (!document) fail(404, 'Registro indisponível')
     checkRevision(document, expectedRevision)
+    if (document.architect) fail(409, 'Pause a campanha The Architect para preservá-la. A exclusão de seu histórico não está habilitada.')
     const paths = [
       'users', 'allies', 'enemies', 'dates', 'locals',
       'habilities.atained-objects', 'habilities.money',

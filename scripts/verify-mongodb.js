@@ -9,11 +9,13 @@ import { dispatch } from '../routes/index.js'
 import { handleApiError } from '../utils/errors.js'
 import { verifyAuthLimits } from './checks/auth-limits.js'
 import { verifyCampaignParticipation } from './checks/campaign-participation.js'
+import { verifyArchitect } from './checks/architect.js'
+import { architectCollections, createArchitectIndexes } from '../architect/indexes.js'
 
 // Explicit opt-in script. Services receive only collections with a unique test
 // prefix; existing application collections are never passed to the code below.
 const prefix = `drivercheck_${randomUUID().replaceAll('-', '')}_`
-const allowed = new Set(['accounts', 'sessions', 'events', 'records', 'public', 'migrations', 'quotas'])
+const allowed = new Set(['accounts', 'sessions', 'events', 'records', 'public', 'migrations', 'quotas', ...architectCollections])
 let stage = 'configuração', client
 const touched = new Set()
 const passed = []
@@ -43,6 +45,7 @@ async function verify() {
 
     stage = 'índices e migrações'
     await createIndexes(db)
+    await createArchitectIndexes(db)
     await db.collection('records').insertOne({ _id: new ObjectId().toHexString(), kind: 'agents',
       data: { caractheristics: { name: 'Teste temporário do driver' },
         atributes: { defense: 8, shield: 1, sanity: 18, dp: 1 },
@@ -95,6 +98,9 @@ async function verify() {
 
     stage = 'convites, convidados e agentes de campanha'
     passed.push(...await verifyCampaignParticipation(db, credentials, token))
+
+    stage = 'The Architect: multiplayer e persistência sem consumo de IA'
+    passed.push(...await verifyArchitect(db, credentials, token))
 
     stage = 'CRUD e progressão de personagem'
     const data = JSON.parse(readFileSync(new URL('../examples/agent.json', import.meta.url)))
