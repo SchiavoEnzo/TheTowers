@@ -5,6 +5,8 @@ export default [
   ...resourceRoutes(controller),
   { method: 'POST', path: [':id', 'join'], handler: controller.join },
   { method: 'POST', path: [':id', 'invites'], handler: controller.invite },
+  { method: 'POST', path: [':id', 'invites', 'preview'], handler: controller.previewInvite },
+  { method: 'GET', path: [':id', 'agents'], handler: controller.agents },
   { method: 'POST', path: [':id', 'agents'], handler: controller.addAgent },
   { method: 'DELETE', path: [':id', 'agents'], handler: controller.removeAgent },
   { method: 'GET', path: [':id', 'members'], handler: controller.members },

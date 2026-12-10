@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { ObjectId } from 'mongodb'
-import { z } from 'zod'
-import { campaignMember, combat, joinedAgent, roll } from '../models/event.model.js'
+import { campaignJoin, campaignMember, combat, inviteCode, joinedAgent, roll } from '../models/event.model.js'
+import { ids } from '../models/shared.js'
 import { fail } from '../utils/errors.js'
 import { digest, token } from '../utils/crypto.js'
 import { member, newId, visible } from '../utils/records.js'
@@ -41,7 +41,7 @@ export async function removeCampaignMember(db, user, campaignId, input) {
     const agents = await records.find({ kind: 'agents', owner: memberId, _id: { $in: campaign.data.users } },
       { projection: { _id: 1 }, session }).toArray()
     await records.updateOne({ _id: campaignId, kind: 'campaigns', owner: user }, {
-      $pull: { members: memberId, 'data.users': { $in: agents.map(({ _id }) => _id) } },
+      $pull: { members: memberId, 'data.users': { $in: agents.map(({ _id }) => _id) } }, $inc: { revision: 1 },
     }, { session })
   }))
 }
@@ -50,19 +50,48 @@ export async function removeCampaignAgent(db, user, campaignId, input) {
   const { agent } = joinedAgent.parse(input)
   await managedCampaign(db, user, campaignId)
   await db.collection('records').updateOne({ _id: campaignId, kind: 'campaigns', owner: user },
-    { $pull: { 'data.users': agent } })
+    { $pull: { 'data.users': agent }, $inc: { revision: 1 } })
 }
 
 export async function joinCampaign(db, user, campaignId, input) {
-  const code = z.string().regex(/^[a-f0-9]{64}$/).parse(input?.code)
-  const result = await db.collection('records').updateOne(
-    {
-      _id: campaignId, kind: 'campaigns',
-      inviteHash: digest(code), inviteExpires: { $gt: new Date() },
-    },
-    { $addToSet: { members: user } },
-  )
-  if (!result.matchedCount) fail(404, 'Convite inválido ou expirado')
+  const { code, agent } = campaignJoin.parse(input)
+  const records = db.collection('records')
+  await db.client.withSession((session) => session.withTransaction(async () => {
+    const filter = invitationFilter(campaignId, code)
+    const campaign = await records.findOne(filter, { session })
+    if (!campaign) fail(404, 'Convite inválido ou expirado')
+    const users = ids.parse([...new Set([...campaign.data.users, agent])])
+    const members = ids.parse([...new Set([...(campaign.members ?? []), ...(campaign.owner === user ? [] : [user])])])
+    await validateRefs(records, 'campaigns',
+      { users: [agent], enemies: [], allies: [], locals: [], dates: [] }, user, null, session)
+    if (campaign.data.users.includes(agent) && (campaign.owner === user || campaign.members?.includes(user))) return
+    const result = await records.updateOne(filter,
+      { $set: { members, 'data.users': users }, $inc: { revision: 1 } }, { session })
+    if (!result.matchedCount) fail(404, 'Convite inválido ou expirado')
+  }))
+}
+
+function invitationFilter(campaignId, code) {
+  return { _id: campaignId, kind: 'campaigns', inviteHash: digest(code), inviteExpires: { $gt: new Date() } }
+}
+
+export async function previewCampaignInvite(db, campaignId, input) {
+  const { code } = inviteCode.parse(input)
+  const campaign = await db.collection('records').findOne(invitationFilter(campaignId, code))
+  if (!campaign) fail(404, 'Convite inválido ou expirado')
+  return { campaign: campaignId, name: campaign.data.name, description: campaign.data.desc, expires: campaign.inviteExpires }
+}
+
+export async function listCampaignAgents(db, user, campaignId) {
+  const campaign = await getCampaign(db, user, campaignId)
+  const agents = await db.collection('records').find({ kind: 'agents', _id: { $in: campaign.data.users } },
+    { projection: { owner: 1, 'data.caractheristics.name': 1, 'data.caractheristics.player-name': 1, 'data.class': 1, 'data.rank': 1 } }).toArray()
+  const summaries = new Map(agents.map((agent) => [agent._id, {
+    _id: agent._id, owner: agent.owner,
+    data: { caractheristics: { name: agent.data.caractheristics.name,
+      'player-name': agent.data.caractheristics['player-name'] }, class: agent.data.class, rank: agent.data.rank },
+  }]))
+  return campaign.data.users.map((id) => summaries.get(id)).filter(Boolean)
 }
 
 export async function createInvite(db, user, campaignId) {
@@ -72,7 +101,7 @@ export async function createInvite(db, user, campaignId) {
   const expires = new Date(Date.now() + 86400000)
   await db.collection('records').updateOne(
     { _id: campaignId, kind: 'campaigns' },
-    { $set: { inviteHash: digest(code), inviteExpires: expires } },
+    { $set: { inviteHash: digest(code), inviteExpires: expires }, $inc: { revision: 1 } },
   )
   return { code, expires, campaign: campaignId }
 }
@@ -91,20 +120,23 @@ export async function getShield(db, user, campaignId) {
 }
 
 export async function addAgent(db, user, campaignId, input) {
-  await getCampaign(db, user, campaignId)
   const { agent } = joinedAgent.parse(input)
   const records = db.collection('records')
   await db.client.withSession((session) => session.withTransaction(async () => {
+    const campaign = await getCampaign(db, user, campaignId, session)
+    const users = ids.parse([...new Set([...campaign.data.users, agent])])
     await validateRefs(
       records, 'campaigns',
       { users: [agent], enemies: [], allies: [], locals: [], dates: [] },
       user, null, session,
     )
-    await records.updateOne(
+    if (campaign.data.users.includes(agent)) return
+    const result = await records.updateOne(
       { _id: campaignId, kind: 'campaigns', ...member(user) },
-      { $addToSet: { 'data.users': agent } },
+      { $set: { 'data.users': users }, $inc: { revision: 1 } },
       { session },
     )
+    if (!result.matchedCount) fail(404, 'Campanha indisponível')
   }))
 }
 

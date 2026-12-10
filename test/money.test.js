@@ -1,3 +1,4 @@
+import { revisionHeaders, rememberRevision } from '../test-support/revision-client.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -20,6 +21,7 @@ function fixture(extra = [], templates = []) {
       if (key === '$or') return value.some((part) => matches(doc, part))
       const actual = get(doc, key)
       if (value && typeof value === 'object') {
+        if (Object.hasOwn(value, '$exists')) return (actual !== undefined) === value.$exists
         if (value.$in) return value.$in.includes(actual)
         if (value.$lt) return actual < value.$lt
         if (value.$regex !== undefined) return new RegExp(value.$regex, value.$options).test(actual || '')
@@ -56,8 +58,9 @@ function fixture(extra = [], templates = []) {
   async function request(path, method = 'GET', body, query = {}) {
     const res = { statusCode: 200, setHeader() {}, status(code) { this.statusCode = code; return this },
       json(value) { this.body = value; return this }, end() { return this } }
-    try { await dispatch(db, path.split('/'), { method, body, query, headers: {} }, res, { user }) }
+    try { await dispatch(db, path.split('/'), { method, body, query, headers: revisionHeaders(db, path, method, body) }, res, { user }) }
     catch (error) { handleApiError(error, res) }
+    rememberRevision(db, path, res.body, body)
     return res
   }
   return { state, request, character: (id = first) => state.docs.find((doc) => doc._id === id).data }

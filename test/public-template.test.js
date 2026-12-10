@@ -1,3 +1,4 @@
+import { revisionHeaders, rememberRevision } from '../test-support/revision-client.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -7,14 +8,18 @@ import { schemas } from '../models/index.js'
 import { ordemClassAbilities } from '../data/ordem-class-abilities.js'
 import { ordemRituals } from '../data/ordem-rituals.js'
 import { ordemParanormalPowers, ordemRitualReferences } from '../data/ordem-paranormal-powers.js'
-import { seedPublicTemplates, publicSeedId, paranormalSeedId } from '../database/public-templates.seed.js'
+import { baseWeapons, originalBaseWeapons } from '../data/base-weapons.js'
+import { ordemWeaponTable, ordemAmmunitionTable } from '../data/ordem-weapon-table.js'
+import { storedObjects } from '../models/object.model.js'
+import { seedPublicTemplates, publicSeedId, paranormalSeedId, weaponSeedId, weaponTableSeedId, publicSeedDocuments } from '../database/public-templates.seed.js'
 
 const user = 'a'.repeat(24), other = 'b'.repeat(24)
 async function request(db, path, method = 'GET', body, query = {}, actor = user) {
   const res = { statusCode: 200, headers: {}, status(code) { this.statusCode = code; return this },
     setHeader(key, value) { this.headers[key] = value }, json(value) { this.body = value; return this }, end() { return this } }
-  try { await dispatch(db, path.split('/'), { method, body, query, headers: {} }, res, actor ? { user: actor } : undefined) }
+  try { await dispatch(db, path.split('/'), { method, body, query, headers: revisionHeaders(db, path, method, body) }, res, actor ? { user: actor } : undefined) }
   catch (error) { handleApiError(error, res) }
+  rememberRevision(db, path, res.body, body)
   return res
 }
 function memory() {
@@ -27,7 +32,11 @@ function memory() {
         async findOne({ _id, kind }) { const row = publicRows.get(_id); return row && (!kind || kind.$in.includes(row.kind)) ? structuredClone(row) : null },
         async updateOne({ _id }, { $setOnInsert }) { if (!publicRows.has(_id)) publicRows.set(_id, structuredClone($setOnInsert)) },
         async bulkWrite(operations) { for (const { updateOne } of operations) {
-          if (!publicRows.has(updateOne.filter._id)) publicRows.set(updateOne.filter._id, structuredClone(updateOne.update.$setOnInsert))
+          const key = updateOne.filter._id, previous = publicRows.get(key)
+          if (previous && updateOne.filter['source.catalog'])
+            assert.equal(previous.source?.catalog, updateOne.filter['source.catalog'], 'A revisão deve selecionar somente o catálogo de armas.')
+          if (updateOne.update.$set) publicRows.set(key, { ...previous, _id: key, ...structuredClone(updateOne.update.$set) })
+          else if (!previous) publicRows.set(key, structuredClone(updateOne.update.$setOnInsert))
         } },
       }
       if (name === 'records') return {
@@ -78,17 +87,21 @@ test('seed é repetível, completa cargas parciais e preserva modelos já public
   preserved.data.desc = 'Descrição já existente'
   publicRows.set(preserved._id, preserved)
   await seedPublicTemplates(db)
-  assert.equal(publicRows.size, 219)
+  assert.equal(publicRows.size, publicSeedDocuments.length)
   assert.equal(publicRows.get(preserved._id).data.desc, 'Descrição já existente')
   assert.deepEqual(migrations.get(publicSeedId), { completed: true, count: 104 })
   assert.deepEqual(migrations.get(paranormalSeedId), { completed: true, count: 115 })
+  assert.deepEqual(migrations.get(weaponSeedId), { completed: true, count: 29 })
+  assert.deepEqual(migrations.get(weaponTableSeedId), { completed: true, count: 49 })
   await seedPublicTemplates(db)
-  assert.equal(publicRows.size, 219)
+  assert.equal(publicRows.size, publicSeedDocuments.length)
 })
 
 test('carga das páginas 114–143 roda em banco com a carga anterior já concluída', async () => {
   const { db, publicRows, migrations, filters } = memory()
   migrations.set(publicSeedId, { completed: true, count: 104 })
+  migrations.set(weaponSeedId, { completed: true, count: 29 })
+  migrations.set(weaponTableSeedId, { completed: true, count: 49 })
   await seedPublicTemplates(db)
   assert.deepEqual([ordemRituals.length, ordemParanormalPowers.length, ordemRitualReferences.length], [82, 22, 11])
   assert.equal(publicRows.size, 115)
@@ -105,6 +118,94 @@ test('carga das páginas 114–143 roda em banco com a carga anterior já conclu
   assert.deepEqual(copy.body.data.elements, ['Conhecimento', 'Energia', 'Morte', 'Sangue'])
   assert.equal(copy.body.data.extras.peCost, 1)
   assert.equal(copy.body.data.extras.source.page, 124)
+})
+
+test('armas base são adicionadas a um catálogo existente e copiadas sem inventar valores de carga ou dano', async () => {
+  const { db, publicRows, migrations } = memory()
+  migrations.set(publicSeedId, { completed: true, count: 104 })
+  migrations.set(paranormalSeedId, { completed: true, count: 115 })
+  const existing = { ...structuredClone(baseWeapons[0]), _id: 'f'.repeat(24) }
+  existing.data.caractheristics.name = 'Modelo já publicado pela campanha'
+  publicRows.set(existing._id, structuredClone(existing))
+  await seedPublicTemplates(db)
+  assert.equal(baseWeapons.length, 49)
+  assert.equal(publicRows.size, 50)
+  assert.deepEqual(publicRows.get(existing._id), existing)
+  assert.deepEqual(migrations.get(weaponSeedId), { completed: true, count: 29 })
+  const rifle = baseWeapons.find(({ data }) => data.caractheristics.name === 'Rifle laser')
+  const shotgun = baseWeapons.find(({ data }) => data.caractheristics.name === 'Escopeta de cano longo (2 tiros por vez)')
+  assert.match(rifle.data.atributes.benefits.desc, /médio e longo/)
+  assert.match(shotgun.data.atributes.benefits.desc, /dois tiros por vez/)
+  const copied = await request(db, `public/${rifle._id}/copy`, 'POST')
+  assert.equal(copied.statusCode, 201)
+  assert.equal(copied.body.kind, 'objects')
+  assert.equal(copied.body.owner, user)
+  assert.deepEqual(copied.body.data, rifle.data)
+  assert.deepEqual(storedObjects.parse(copied.body.data), rifle.data)
+  assert.equal(copied.body.data.category, undefined)
+  assert.equal(copied.body.data.weight, undefined)
+  assert.equal(copied.body.data.atributes.damage.physical, undefined)
+  const completed = { ...copied.body.data, category: 'II', weight: 1.5 }
+  assert.deepEqual(schemas.objects.parse(completed), completed)
+  await seedPublicTemplates(db)
+  assert.equal(publicRows.size, 50)
+})
+
+test('tabela preserva dados literais, munições e desconhecidos sem transformar dados em médias ou espaços em peso', () => {
+  assert.equal(ordemWeaponTable.length, 35)
+  assert.equal(ordemAmmunitionTable.length, 6)
+  const named = (name) => baseWeapons.find(({ source }) => source.tableRow?.name === name)
+  assert.equal(named('Pistola').source.tableRow.damage, '1d12')
+  assert.equal(named('Pistola').source.tableRow.critical, '18')
+  assert.equal(named('Espingarda').source.tableRow.damage, '4d6')
+  assert.equal(named('Bazuca').source.tableRow.type, 'I')
+  assert.equal(named('Bazuca').source.tableRow.damage, '10d8')
+  assert.equal(named('Bastão').source.tableRow.damage, '1d6/1d8')
+  assert.equal(named('Cajado').source.tableRow.damage, '1d6/1d6')
+  assert.equal(named('Espada').source.tableRow.damage, '1d8/1d10')
+  assert.equal(named('Revólver').source.tableRow.critical, '19/x3')
+  assert.equal(named('Coronhada').source.tableRow.spaces, '—')
+  assert.equal(named('Faca').source.tableRow.category, '0')
+  assert.match(named('Faca').data.atributes.damage.desc, /Categoria: 0\./)
+  assert.equal(named('Faca').data.category, undefined)
+  assert.equal(named('Flechas').source.tableRow.damage, '—')
+  assert.equal(named('Cartuchos').source.tableRow.category, 'I')
+  for (const document of baseWeapons) {
+    assert.deepEqual(storedObjects.parse(document.data), document.data)
+    assert.equal(document.data.weight, undefined)
+    assert.equal(document.data.atributes.damage.physical, undefined)
+    const row = document.source.tableRow
+    if (row) {
+      assert.ok(document.data.caractheristics.desc.includes(`Espaços: ${row.spaces}.`))
+      assert.ok(document.data.atributes.damage.desc.includes(`Dano: ${row.damage}.`))
+    }
+  }
+  assert.equal(baseWeapons.filter(({ source }) => !source.tableRow).length, 8)
+})
+
+test('revisão atualiza armas já instaladas sem alterar cópias pessoais e não reaplica após concluída', async () => {
+  const { db, publicRows, privateRows, migrations } = memory()
+  migrations.set(publicSeedId, { completed: true })
+  migrations.set(paranormalSeedId, { completed: true })
+  migrations.set(weaponSeedId, { completed: true, count: 29 })
+  for (const document of originalBaseWeapons) {
+    const previous = structuredClone(document)
+    previous.data.atributes.damage.desc = 'Dano a definir'
+    publicRows.set(document._id, previous)
+  }
+  const pistol = baseWeapons.find(({ data }) => data.caractheristics.name === 'Pistola')
+  const personal = { ...structuredClone(publicRows.get(pistol._id)), _id: other, owner: user }
+  privateRows.set(other, structuredClone(personal))
+  await seedPublicTemplates(db)
+  assert.equal(publicRows.size, 49)
+  assert.deepEqual(publicRows.get(pistol._id), pistol)
+  assert.deepEqual(privateRows.get(other), personal)
+  const copied = await request(db, `public/${pistol._id}/copy`, 'POST')
+  assert.equal(copied.statusCode, 201)
+  assert.deepEqual(copied.body.data, pistol.data)
+  publicRows.get(pistol._id).data.atributes.damage.desc = 'Alteração posterior da mesa'
+  await seedPublicTemplates(db)
+  assert.equal(publicRows.get(pistol._id).data.atributes.damage.desc, 'Alteração posterior da mesa')
 })
 
 test('consulta pública exige login e permite pesquisar categoria, classe, trilha e paginação pelo Homebrew', async () => {

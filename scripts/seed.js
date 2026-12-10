@@ -5,6 +5,7 @@ import { applyCharacterRules, characterKinds } from '../models/character-rules.j
 import { credentials } from '../models/account.model.js'
 import { createIndexes } from '../database/indexes.js'
 import { token, digest, hashPassword, verifyPassword } from '../utils/crypto.js'
+import { initializeRegistrationGate, insertLimitedAccount } from '../services/auth-limits.service.js'
 
 const accountInput = credentials.parse({
   email: 'demo@astorres.example',
@@ -45,6 +46,7 @@ if (process.argv.includes('--validate')) {
     await client.connect()
     const db = client.db(process.env.MONGODB_DB)
     await createIndexes(db)
+    await initializeRegistrationGate(db)
     const salt = token()
     const hash = await hashPassword(accountInput.password, salt)
     await client.withSession((session) => session.withTransaction(async () => {
@@ -54,7 +56,8 @@ if (process.argv.includes('--validate')) {
         throw new Error('O email de demonstração já existe com outra senha; nenhuma conta será sobrescrita.')
       }
       if (!account) {
-        const result = await accounts.insertOne({ email: accountInput.email, salt, hash, profile: { name: 'Explorador de exemplo', image: null } }, { session })
+        const result = await insertLimitedAccount(db,
+          { email: accountInput.email, salt, hash, profile: { name: 'Explorador de exemplo', image: null } }, session)
         account = { _id: result.insertedId }
       }
       const owner = account._id.toString()

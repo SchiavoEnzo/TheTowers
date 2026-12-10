@@ -37,6 +37,7 @@ export async function migrateCharacterRules(db) {
         [currentField, { $cond: [canCalculate, current, `$${currentField}`] }]]
     }))
     fields[existence] = { $cond: [{ $isNumber: `$${existence}` }, { $min: [`$${existence}`, existenceLimit] }, `$${existence}`] }
+    fields.revision = { $add: [{ $ifNull: ['$revision', 0] }, 1] }
     // MongoDB changes only the affected fields and evaluates each formula against the same sheet.
     const result = await records.updateMany({ ...characters, _id: { $nin: state.exemptIds },
       [attributes]: { $type: 'object' } }, [{ $set: fields }])

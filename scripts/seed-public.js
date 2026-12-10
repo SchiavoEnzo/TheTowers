@@ -16,6 +16,6 @@ if (process.argv.includes('--export')) {
     const db = client.db(process.env.MONGODB_DB)
     await db.collection('public').createIndex({ kind: 1, 'data.category': 1, _id: -1 })
     await seedPublicTemplates(db)
-    console.log(`Catálogo público disponível: ${await db.collection('public').countDocuments({ _id: { $in: publicSeedDocuments.map(({ _id }) => _id) } })} modelos da carga oficial.`)
+    console.log(`Catálogo público disponível: ${await db.collection('public').countDocuments({ _id: { $in: publicSeedDocuments.map(({ _id }) => _id) } })} modelos da carga pública.`)
   } finally { await client.close() }
 }

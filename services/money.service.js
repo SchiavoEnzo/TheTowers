@@ -1,6 +1,7 @@
 import { money, moneyAssignment, moneyTarget, moneyBalances } from '../models/money.model.js'
 import { ids } from '../models/shared.js'
 import { fail } from '../utils/errors.js'
+import { checkRevision, revisionOf } from '../utils/revision.js'
 
 export async function createCharacterMoneyType(db, user, character, id, creation, session) {
   const records = db.collection('records')
@@ -19,13 +20,14 @@ export async function createCharacterMoneyType(db, user, character, id, creation
   await records.insertOne({ _id: id, kind: 'money', owner: user, data, moneyCreatedFor: character }, { session })
 }
 
-export async function changeCharacterMoney(db, user, typeId, input, remove = false) {
+export async function changeCharacterMoney(db, user, typeId, input, remove = false, expectedRevision) {
   const change = (remove ? moneyTarget : moneyAssignment).parse(input)
   const records = db.collection('records')
   return db.client.withSession((session) => session.withTransaction(async () => {
     const filter = { _id: change.character, kind: change.kind, owner: user }
     const character = await records.findOne(filter, { session })
     if (!character) fail(404, 'Personagem indisponível')
+    checkRevision(character, expectedRevision)
     if (change.creation) await createCharacterMoneyType(db, user, character._id, typeId, change.creation, session)
     // Writing the type also serializes assignments against deletion of that type.
     const type = await records.updateOne({ _id: typeId, kind: 'money', owner: user },
@@ -38,10 +40,11 @@ export async function changeCharacterMoney(db, user, typeId, input, remove = fal
     if (remove) delete balances[typeId]
     else balances[typeId] = change.amount
     moneyBalances.parse(balances)
-    await records.updateOne(filter, { $set: {
+    const revision = revisionOf(character) + 1
+    await records.updateOne(filter, { $inc: { revision: 1 }, $set: {
       'data.habilities.money': linked, 'data.habilities.money-balances': balances,
     } }, { session })
-    return { _id: character._id, data: { ...character.data,
+    return { _id: character._id, revision, data: { ...character.data,
       habilities: { ...previous, money: linked, 'money-balances': balances } } }
   }))
 }

@@ -13,6 +13,32 @@ A API fica em http://localhost:3000/api. A raiz `/` não possui interface e reto
 
 ## Organização do backend
 
+### Limites de contas e sessões
+
+São permitidas **12 contas no total**, incluindo a demonstração, e **duas sessões ativas por conta**. O terceiro login recebe 409 (`SESSION_LIMIT_REACHED`) sem revogar as duas sessões anteriores. Logout libera uma vaga imediatamente; sessões vencidas não contam, mesmo que o monitor TTL ainda não tenha removido seus documentos. A validade continua sendo de 24 horas. Ao atingir 12 contas, novos cadastros recebem 403 (`ACCOUNT_LIMIT_REACHED`), sem excluir contas existentes.
+
+O cadastro reserva a vaga na mesma transação da criação usando um documento de coordenação na coleção `quotas`. Logins concorrentes são serializados por uma escrita no documento da própria conta antes da contagem e inserção da sessão. A contagem consulta os documentos reais, sem depender de um contador de vagas que possa ficar desatualizado. O seed de demonstração respeita o mesmo limite de criação. Outros processos que criem contas ou sessões devem usar esses serviços para preservar a garantia.
+
+A migração `account-sessions-limit-2-v1`, executada uma vez na inicialização, mantém as duas sessões antigas com vencimento mais distante quando houver excesso. Não exclui contas; se o banco já tiver mais de 12, bloqueia novos cadastros até ficar abaixo do limite. O índice `{user:1, expires:-1, _id:-1}` permite localizar e contar sessões por usuário; o índice TTL de `expires` continua separado.
+
+`npm run test:mongodb` verifica os limites com requisições concorrentes e dados temporários: disputa pela 12ª conta, disputa pela segunda sessão, expiração sem limpeza TTL, logout e migração de sessões antigas.
+
+### Edições concorrentes
+
+Registros retornam `revision`, iniciando em zero, inclusive para documentos antigos sem esse campo. `GET /api/{tipo}/{id}` também retorna `ETag` com a revisão entre aspas. Envie `If-Match: "0"` (usando a revisão realmente aberta) ao fazer `PUT` ou `DELETE` do registro completo. Sem o cabeçalho a API responde 428 (`REVISION_REQUIRED`); se outra gravação ocorreu, responde 412 (`REVISION_CONFLICT`) sem aplicar a alteração. Uma gravação válida retorna a revisão incrementada. A comparação e a escrita condicional acontecem na mesma transação; operações realizadas antes de um conflito são revertidas.
+
+Os comandos de saldo `PUT/DELETE /api/money/{tipoId}/balance` exigem a revisão do **personagem**, não a do tipo de dinheiro. Alterações pontuais de saldo, agentes e participantes de campanha incrementam a revisão do registro afetado. Ações de referência que só atualizam `refRevision` não mudam os dados editáveis; esse contador interno não é exposto. Scripts/migrações que alterem dados também precisam atualizar a revisão. Não buscar automaticamente a revisão mais recente antes de salvar um payload antigo: isso anularia a proteção.
+
+O frontend mantém o rascunho em caso de conflito, permite baixar uma cópia e comparar com a versão salva. Alterações em campos diferentes podem ser reunidas; alterações no mesmo campo e em listas exigem escolha explícita. A reaplicação prepara um rascunho para revisão, sem salvar automaticamente. Se o registro mudar novamente, a próxima tentativa também será recusada.
+
+Backend e frontend devem ser publicados de forma coordenada: clientes antigos sem `If-Match` terão seus salvamentos recusados. O projeto mobile está fora do escopo; antes de considerar a proteção efetiva em produção, desativar qualquer API antiga ou outro processo que ainda grave no mesmo banco sem incrementar a revisão. Esta mudança não desativa serviços publicados.
+
+### Verificação do driver MongoDB
+
+O backend usa `mongodb` 7.10.0, com Node.js 24.x. Para conferir a integração após atualizar o driver, configure `MONGODB_URI` e `MONGODB_DB` em `.env.local` e execute `npm run test:mongodb`. O teste usa o cluster configurado e cria somente coleções com um prefixo aleatório `drivercheck_`, removendo-as ao terminar, inclusive em caso de falha. A credencial precisa poder criar/remover essas coleções e seus índices. Nenhuma coleção existente da aplicação é usada pelos serviços durante o teste.
+
+A verificação cobre autenticação, CRUD, progressão, referências, commit/rollback de transações, índices, migrações e carga/cópia de modelos públicos. Exige MongoDB com replica set ou mongos. `npm test` continua executando a suíte local sem conexão ao banco.
+
 ### Super habilidade e promones
 
 O modelo de personagem aceita `habilities.super-ability-affinity` (`inteligence` ou `wisdom`), `atributes.promone-field` e `atributes.promone-capacity`. A criação web exige a facilidade e começa os dois valores de promone em zero. Fichas anteriores continuam válidas sem os campos e podem escolher a facilidade na personalização. Uma facilidade já escolhida não pode ser trocada.
@@ -33,6 +59,10 @@ Habilidades fixas, de trilha e os poderes escolhidos são sincronizados com o NE
 
 ### Modelos públicos
 
+A carga de armas em `data/base-weapons.js` contém 49 modelos: as 35 armas e seis munições da Tabela 3.3 fornecida em imagem, além de oito modelos da campanha ausentes dessa tabela. `data/ordem-weapon-table.js` transcreve dano, crítico, alcance, tipo, categoria, espaços, classificação, empunhadura e munição sem calcular médias nem alterar valores separados por barras. Esses dados aparecem nas descrições compatíveis com a API atual e em `source.tableRow`. Categoria 0 ou travessão são preservados no texto, pois o campo nativo atualmente aceita I–VII. Espaços não são convertidos em peso; o peso segue ausente. Benefícios adicionais e efeitos de laser, platiúno, dois tiros e desvio plasmático não são inventados.
+
+Os 29 IDs anteriores são preservados; rifle, escopeta, adaga e facão passam a explicitar os nomes de referência fuzil de caça, espingarda, punhal e machete. A revisão `as-torres-base-weapons-table-3-3-v2` atualiza somente modelos com IDs conhecidos e `source.catalog: base-weapons-v1`, além de completar as armas e munições faltantes. Ela preserva cópias pessoais e publicações de outros catálogos. O contrato `storedObjects` permite ler/copiar os modelos sem peso; o formulário exige completar categoria e peso para editá-los.
+
 A coleção `public` do mesmo banco armazena cópias independentes de modelos de `homebrews` (habilidades, rituais, itens e ameaças), `objects`, `money` e `threats`. Todos os usuários autenticados podem consultá-los. Os registros pessoais continuam na coleção `records`.
 
 - `GET /api/public`: lista modelos com filtros `category`, `q`, `class`, `track` e paginação `before`.
@@ -45,7 +75,7 @@ O seed contém 104 habilidades distintas das páginas **impressas 23–34** do P
 
 As páginas **impressas 114–143** acrescentam 82 rituais, 22 poderes paranormais e 11 referências de regras, com resumos e páginas de origem. Os rituais aparecem na categoria Rituais. Os poderes e as referências aparecem em Habilidades.
 
-O catálogo é instalado na primeira conexão ao banco. Também é possível executar `npm run seed:public` para instalar e `node scripts/seed-public.js --validate` para validar sem conectar. As cargas têm marcadores separados, usam IDs estáveis e `$setOnInsert`, podem retomar uma execução parcial e preservam modelos existentes. Cópias de ameaças são independentes do inventário e dos saldos pessoais.
+O catálogo é instalado na primeira conexão ao banco. Também é possível executar `npm run seed:public` para instalar e `node scripts/seed-public.js --validate` para validar sem conectar. As cargas têm marcadores separados e IDs estáveis, podem retomar uma execução parcial e usam `$setOnInsert`, exceto pela revisão explícita das armas acima. Cópias de ameaças são independentes do inventário e dos saldos pessoais.
 
 O catálogo autenticado `GET /api/agent-origins` contém as 26 origens do PDF de Ordem Paranormal (páginas impressas 16–21). No `POST /api/agents`, envie `originSelection: { id, skills: [], choices: {} }` para cadastrar automaticamente a origem, os dois treinamentos de +5 e o poder no dossiê. `skills` é usado apenas pelo Amnésico, com duas perícias definidas pelo mestre. Engenheiro exige `choices.item`, Operário exige `choices.weapon` e Cultista Arrependido exige `choices.paranormalPower` e `choices.powerDescription`.
 
@@ -98,13 +128,22 @@ Prefixo de todas as rotas: `/api`. Autenticação via `Authorization: Bearer TOK
 | PUT | /money/{id}/balance | Definir a quantidade de um tipo de dinheiro em um personagem: character, kind e amount |
 | DELETE | /money/{id}/balance | Remover esse dinheiro do personagem: character e kind no corpo JSON |
 | POST | /campaigns/{id}/invites | Mestre gera código reutilizável válido por 24h. Novo código invalida o anterior |
-| POST | /campaigns/{id}/join | Outra conta autenticada envia {"code":"..."} |
+| POST | /campaigns/{id}/invites/preview | Conta autenticada envia {"code":"..."} para consultar nome, descrição e validade do convite |
+| POST | /campaigns/{id}/join | Conta autenticada envia {"code":"...","agent":"ID"}; entrada exige agente próprio |
+| GET | /campaigns/{id}/agents | Participante consulta nomes, jogadores, classes e patentes dos agentes vinculados |
 | POST | /campaigns/{id}/agents | Participante vincula um agente próprio com {"agent":"ID"} |
+| DELETE | /campaigns/{id}/agents | Mestre desvincula um agente com {"agent":"ID"} |
+| GET | /campaigns/{id}/members | Mestre consulta nomes das contas convidadas |
+| DELETE | /campaigns/{id}/members | Mestre remove um convidado e seus agentes com {"member":"ID"} |
 | GET | /campaigns/{id}/shield | Escudo do Mestre com fichas, últimas 30 rolagens e últimos 10 combates |
 | GET, POST | /campaigns/{id}/rolls | Histórico ou rolagem com agent, group e key |
 | GET, POST | /campaigns/{id}/combats | Histórico ou criação pelo mestre com name e threats (IDs presentes em enemies) |
 
 Recursos CRUD: beings, agents, threats, objects, money, campaigns, dates, locals e homebrews. Os documentos retornam _id e data. POST e PUT recebem apenas o conteúdo de data. As listagens retornam até 100 itens, com busca por nome em q e paginação via before (último _id). Ameaças aceitam element. O histórico da campanha retorna os 100 eventos mais recentes.
+
+O aceite do convite inclui a conta em `members` e vincula o agente em `data.users` na mesma transação. O agente deve pertencer à conta que aceita; uma seleção ausente ou alheia não concede participação parcial. Repetir o aceite com o mesmo agente não duplica os vínculos. Convites expirados ou substituídos são recusados, e somente o hash do código fica no banco. O frontend envia o código no corpo JSON, usando o fragmento do link para evitar expô-lo na URL da requisição.
+
+O resumo dos agentes exige participação na campanha e não retorna fichas completas. Remover um convidado também desvincula seus agentes e revoga seu acesso compartilhado. Os testes locais e `npm run test:mongodb` cobrem seleção obrigatória, propriedade, aceite idempotente, substituição de convite, transação e revogação de acesso.
 
 A consulta de Homebrew reúne registros dos tipos `homebrews`, `objects` e `money`, preservando seus IDs e vínculos. `GET /api/homebrews` retorna todos esses registros do proprietário, com busca por nome nos dois formatos de identificação e paginação global por `_id`. Use `category=object` para objetos, `category=money` para tipos de dinheiro, ou `category=threat|ability|ritual|item` para as categorias tradicionais. O campo `kind` de cada resultado identifica sua rota de leitura e gravação; objetos continuam usando `/objects`, tipos de dinheiro usam `/money`, e os demais usam `/homebrews`. O controller de Homebrew delega essa consulta a `services/homebrew.service.js`; não há cópia ou migração de registros.
 

@@ -13,7 +13,9 @@ export function handleApiError(error, res) {
   if (error.code === 11000)
     return res.status(409).json({ error: 'Registro já existe' })
   if (error.status)
-    return res.status(error.status).json({ error: error.message })
+    return res.status(error.status).json({ error: error.message,
+      ...(['REVISION_CONFLICT', 'REVISION_REQUIRED', 'ACCOUNT_LIMIT_REACHED', 'SESSION_LIMIT_REACHED']
+        .includes(error.code) ? { code: error.code } : {}) })
   console.error('Falha na API:', error.name)
   return res.status(503).json({ error: 'Serviço indisponível' })
 }

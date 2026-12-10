@@ -1,3 +1,4 @@
+import { revisionHeaders, rememberRevision } from '../test-support/revision-client.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -29,8 +30,9 @@ function fixture() {
   return { rows, async request(path, method = 'GET', body) {
     const res = { statusCode: 200, setHeader() {}, status(code) { this.statusCode = code; return this },
       json(value) { this.body = value; return this }, end() { return this } }
-    try { await dispatch(db, path.split('/'), { method, body, query: {}, headers: {} }, res, { user }) }
+    try { await dispatch(db, path.split('/'), { method, body, query: {}, headers: revisionHeaders(db, path, method, body) }, res, { user }) }
     catch (error) { handleApiError(error, res) }
+    rememberRevision(db, path, res.body, body)
     return res
   } }
 }

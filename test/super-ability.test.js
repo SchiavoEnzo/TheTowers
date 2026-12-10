@@ -155,19 +155,19 @@ test('modelo valida afinidade, pontos de promone e comandos de aposta', () => {
 test('salvar pelo serviço persiste recursos, atributos e apostas sem reaplicar os ganhos', async () => {
   let stored
   const records = { async insertOne(document) { stored = structuredClone(document) },
-    async findOne() { return structuredClone(stored) }, async updateOne(_, { $set }) { stored.data = structuredClone($set.data) } }
+    async findOne() { return structuredClone(stored) }, async updateOne(_, { $set }) { Object.assign(stored, structuredClone($set)) } }
   const db = { collection: () => records, client: { withSession: (callback) => callback({ withTransaction: (callback) => callback() }) } }
   const created = await saveRecord(db, 'a'.repeat(24), 'agents', character())
   const input = structuredClone(created.data)
   input.habilities.extras.dossier.nex = 10
   input.promoneBets = [{ nex: 10, target: 'field' }]
-  const saved = await saveRecord(db, 'a'.repeat(24), 'agents', input, created._id)
+  const saved = await saveRecord(db, 'a'.repeat(24), 'agents', input, created._id, { expectedRevision: created.revision })
   assert.equal(saved.data.habilities.naturals.inteligence, 2)
   assert.equal(saved.data.habilities.naturals.wisdom, 2)
   assert.equal(saved.data.atributes.pv, created.data.atributes.pv + 4)
   const result = saved.data.habilities.extras.dossier.superProgression.rolls[0]
   assert.equal(saved.data.atributes['promone-field'], result.success ? 4 : 2)
   assert.equal(saved.data.atributes['promone-capacity'], result.success ? 0 : 1)
-  const repeated = await saveRecord(db, 'a'.repeat(24), 'agents', { ...saved.data, promoneBets: input.promoneBets }, created._id)
+  const repeated = await saveRecord(db, 'a'.repeat(24), 'agents', { ...saved.data, promoneBets: input.promoneBets }, created._id, { expectedRevision: saved.revision })
   assert.deepEqual(repeated.data, saved.data)
 })

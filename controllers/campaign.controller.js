@@ -10,6 +10,12 @@ export const campaignsController = {
   async invite({ db, user, params, res }) {
     return res.status(201).json(await campaigns.createInvite(db, user, params.id))
   },
+  async previewInvite({ db, params, req, res }) {
+    return res.json(await campaigns.previewCampaignInvite(db, params.id, req.body))
+  },
+  async agents({ db, user, params, res }) {
+    return res.json(await campaigns.listCampaignAgents(db, user, params.id))
+  },
   async shield({ db, user, params, res }) {
     return res.json(await campaigns.getShield(db, user, params.id))
   },

@@ -2,6 +2,7 @@ import { MongoClient } from 'mongodb'
 import { createIndexes } from './indexes.js'
 import { migrateCharacterRules } from './character-rules.migration.js'
 import { seedPublicTemplates } from './public-templates.seed.js'
+import { migrateSessionLimit } from './auth-limits.migration.js'
 
 export async function database() {
   if (!process.env.MONGODB_URI || !process.env.MONGODB_DB)
@@ -14,6 +15,7 @@ export async function database() {
       await client.connect()
       const db = client.db(process.env.MONGODB_DB)
       await createIndexes(db)
+      await migrateSessionLimit(db)
       await migrateCharacterRules(db)
       await seedPublicTemplates(db)
       return db

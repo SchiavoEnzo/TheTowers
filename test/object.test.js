@@ -1,3 +1,4 @@
+import { revisionHeaders, rememberRevision } from '../test-support/revision-client.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -60,16 +61,17 @@ test('controller de objetos executa CRUD e impede acesso alheio e exclusão de o
   const records = {
     async insertOne(document) { stored = structuredClone(document) },
     async findOne(filter) { return filter.$or ? linked ? { _id: other } : null : own(filter) ? structuredClone(stored) : null },
-    async updateOne(filter, update) { assert.ok(own(filter)); stored.data = structuredClone(update.$set.data) },
+    async updateOne(filter, update) { assert.ok(own(filter)); Object.assign(stored, structuredClone(update.$set)) },
     async deleteOne(filter) { assert.ok(own(filter)); stored = null },
   }
   const db = { collection: () => records, client: { withSession: (callback) => callback({ withTransaction: (transaction) => transaction() }) } }
   async function request(path, method = 'GET', body) {
-    const req = { method, body, query: {}, headers: {} }
+    const req = { method, body, query: {}, headers: revisionHeaders(db, path, method, body) }
     const res = { statusCode: 200, setHeader() {}, status(code) { this.statusCode = code; return this },
       json(value) { this.body = value; return this }, end() { return this } }
     try { await dispatch(db, path.split('/'), req, res, { user }) }
     catch (error) { handleApiError(error, res) }
+    rememberRevision(db, path, res.body, body)
     return res
   }
   assert.equal((await request('objects', 'POST', { name: 'Inválido' })).statusCode, 422)

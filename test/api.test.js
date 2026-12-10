@@ -1,3 +1,4 @@
+import { revisionHeaders, rememberRevision } from '../test-support/revision-client.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -5,6 +6,7 @@ import { ObjectId } from 'mongodb'
 import { dispatch } from '../routes/index.js'
 import { handleApiError } from '../utils/errors.js'
 import { digest } from '../utils/crypto.js'
+import { authDatabase } from '../test-support/auth-database.js'
 
 const user = 'a'.repeat(24)
 const other = 'b'.repeat(24)
@@ -26,7 +28,7 @@ function database(collections) {
 }
 
 async function request(db, path, method = 'GET', body, { authenticated = true, query = {}, headers = {} } = {}) {
-  const req = { method, body, query, headers }
+  const req = { method, body, query, headers: revisionHeaders(db, path, method, body, headers) }
   const res = {
     statusCode: 200,
     headers: {},
@@ -40,6 +42,7 @@ async function request(db, path, method = 'GET', body, { authenticated = true, q
   } catch (error) {
     handleApiError(error, res)
   }
+  rememberRevision(db, path, res.body, body)
   return res
 }
 
@@ -54,7 +57,7 @@ test('cada entidade lista apenas registros acessíveis e oculta o hash de convit
     const db = database({ records: { find(value) { filter = value; return cursor } } })
     const res = await request(db, kind)
     assert.equal(res.statusCode, 200)
-    assert.deepEqual(res.body, [{ _id: recordId, data: {} }])
+    assert.deepEqual(res.body, [{ _id: recordId, data: {}, revision: 0 }])
     assert.deepEqual(filter, kind === 'campaigns'
       ? { kind, $or: [{ owner: user }, { members: user }] }
       : kind === 'homebrews' ? { kind: { $in: ['homebrews', 'objects', 'money'] }, owner: user }
@@ -87,26 +90,21 @@ test('rotas inválidas, métodos, IDs e autenticação recebem erros adequados',
 })
 
 test('cadastro e login públicos preservam senha derivada e token armazenado como hash', async () => {
-  let account, storedSession
-  const db = database({
-    accounts: {
-      async insertOne(document) { account = { ...document, _id: new ObjectId(user) }; return { insertedId: account._id } },
-      async findOne({ email }) { return account?.email === email ? account : null },
-    },
-    sessions: { async insertOne(document) { storedSession = document } },
-  })
+  const { db, state } = authDatabase()
   const credentials = { email: 'VIGIA@example.org', password: 'senha-de-teste-123' }
   const registered = await request(db, 'auth/register', 'POST', credentials, { authenticated: false })
+  const account = state.accounts[0]
   assert.equal(registered.statusCode, 201)
   assert.equal(registered.body.email, 'vigia@example.org')
   assert.equal(registered.body.hash, undefined)
   assert.equal(account.password, undefined)
   assert.match(account.hash, /^[a-f0-9]{128}$/)
   const logged = await request(db, 'auth/login', 'POST', credentials, { authenticated: false })
+  const storedSession = state.sessions[0]
   assert.equal(logged.statusCode, 200)
   assert.match(logged.body.token, /^[a-f0-9]{64}$/)
   assert.equal(storedSession._id, digest(logged.body.token))
-  assert.equal(storedSession.user, user)
+  assert.equal(storedSession.user, account._id.toString())
   assert.ok(storedSession.expires > new Date())
   const rejected = await request(db, 'auth/login', 'POST', { ...credentials, password: 'outra-senha-123' }, { authenticated: false })
   assert.equal(rejected.statusCode, 401)
@@ -381,7 +379,8 @@ test('exclusão de agente ou ameaça exige propriedade e ausência de vínculos'
         return record && filter._id === record._id && filter.owner === record.owner && filter.kind === record.kind ? record : null
       },
       async deleteOne(filter) {
-        assert.deepEqual(filter, { _id: recordId, owner: user, kind })
+        assert.deepEqual(filter, { _id: recordId, owner: user, kind,
+          $or: [{ revision: 0 }, { revision: { $exists: false } }] })
         record = null
       },
     } })
@@ -448,10 +447,7 @@ test('apenas o mestre gera convites e os códigos são gravados como hash', asyn
   assert.equal(invited.statusCode, 201)
   assert.equal(updated.update.$set.inviteHash, digest(invited.body.code))
   const joined = await request(db, `campaigns/${recordId}/join`, 'POST', { code: invited.body.code })
-  assert.equal(joined.statusCode, 204)
-  assert.equal(updated.filter.inviteHash, digest(invited.body.code))
-  assert.ok(updated.filter.inviteExpires.$gt instanceof Date)
-  assert.deepEqual(updated.update, { $addToSet: { members: user } })
+  assert.equal(joined.statusCode, 422)
 })
 
 test('apenas o mestre lista e remove participantes e pode desvincular um agente', async () => {
@@ -483,8 +479,8 @@ test('apenas o mestre lista e remove participantes e pode desvincular um agente'
   assert.equal((await request(db, `${path}/members`, 'DELETE', { member: other })).statusCode, 204)
   assert.equal((await request(db, `${path}/agents`, 'DELETE', { agent: otherAgent })).statusCode, 204)
   assert.deepEqual(writes, [
-    { filter: { _id: recordId, kind: 'campaigns', owner: user }, update: { $pull: { members: other, 'data.users': { $in: [agentId] } } } },
-    { filter: { _id: recordId, kind: 'campaigns', owner: user }, update: { $pull: { 'data.users': otherAgent } } },
+    { filter: { _id: recordId, kind: 'campaigns', owner: user }, update: { $pull: { members: other, 'data.users': { $in: [agentId] } }, $inc: { revision: 1 } } },
+    { filter: { _id: recordId, kind: 'campaigns', owner: user }, update: { $pull: { 'data.users': otherAgent }, $inc: { revision: 1 } } },
   ])
 })
 

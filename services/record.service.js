@@ -13,6 +13,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { storedObjects } from '../models/object.model.js'
 import { moneyCreations } from '../models/money.model.js'
 import { createCharacterMoneyType } from './money.service.js'
+import { checkRevision, requireRevision, revisionConflict, revisionFilter } from '../utils/revision.js'
 
 function accessFilter(kind, user) {
   return kind === 'campaigns' ? { kind, ...member(user) } : { kind, owner: user }
@@ -53,7 +54,8 @@ function validateInventory(data, previous) {
   }
 }
 
-export async function saveRecord(db, user, kind, input, key, { copyingTemplate = false } = {}) {
+export async function saveRecord(db, user, kind, input, key, { copyingTemplate = false, expectedRevision } = {}) {
+  if (key) requireRevision(expectedRevision)
   const character = characterKinds.includes(kind)
   const submitted = character && input && { ...input }
   const bets = character ? promoneBets.parse(input?.promoneBets ?? []) : []
@@ -72,6 +74,7 @@ export async function saveRecord(db, user, kind, input, key, { copyingTemplate =
   return db.client.withSession((session) => session.withTransaction(async () => {
     const previous = key && await records.findOne({ ...own, _id: key }, { session })
     if (key && !previous) fail(404, 'Registro indisponível')
+    if (key) checkRevision(previous, expectedRevision)
     let data = parsed
     if (character && !copyingTemplate) validateInventory(data, previous?.data)
     if (characterKinds.includes(kind)) {
@@ -82,22 +85,27 @@ export async function saveRecord(db, user, kind, input, key, { copyingTemplate =
     for (const { id, creation } of coins) await createCharacterMoneyType(db, user, key, id, creation, session)
     await validateRefs(records, kind, data, user, previous, session)
     if (key) {
-      await records.updateOne({ ...own, _id: key }, { $set: { data } }, { session })
-      return { _id: key, data }
+      const revision = expectedRevision + 1
+      const result = await records.updateOne({ ...own, _id: key, ...revisionFilter(expectedRevision) },
+        { $set: { data, revision } }, { session })
+      if (result?.matchedCount === 0) revisionConflict()
+      return { _id: key, data, revision }
     }
-    const document = { _id: newId(), ...own, data }
+    const document = { _id: newId(), ...own, data, revision: 0 }
     if (kind === 'campaigns') document.members = []
     await records.insertOne(document, { session })
     return document
   }))
 }
 
-export async function deleteRecord(db, user, kind, key) {
+export async function deleteRecord(db, user, kind, key, expectedRevision) {
+  requireRevision(expectedRevision)
   const records = db.collection('records')
   const own = { kind, owner: user, _id: key }
   await db.client.withSession((session) => session.withTransaction(async () => {
     const document = await records.findOne(own, { session })
     if (!document) fail(404, 'Registro indisponível')
+    checkRevision(document, expectedRevision)
     const paths = [
       'users', 'allies', 'enemies', 'dates', 'locals',
       'habilities.atained-objects', 'habilities.money',
@@ -108,6 +116,7 @@ export async function deleteRecord(db, user, kind, key) {
     if (linked) fail(409, 'Remova primeiro os vínculos deste registro')
     if (kind === 'campaigns')
       await db.collection('events').deleteMany({ campaign: key }, { session })
-    await records.deleteOne(own, { session })
+    const result = await records.deleteOne({ ...own, ...revisionFilter(expectedRevision) }, { session })
+    if (result?.deletedCount === 0) revisionConflict()
   }))
 }
