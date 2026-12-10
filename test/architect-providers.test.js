@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPair, SignJWT } from 'jose'
-import { architectConfig } from '../architect/config.js'
+import { architectConfig, priceFor } from '../architect/config.js'
 import { OAuthConnection, decryptCredentials, encryptCredentials, verifyOpenAIIdentity } from '../architect/oauth.js'
 import { OpenAIApiProvider, ChatGPTSubscriptionProvider, LocalAIProvider, MockAIProvider, createProvider } from '../architect/providers.js'
 import { architectDatabase } from '../test-support/architect-database.js'
@@ -126,4 +126,6 @@ test('erros de descoberta não expõem credenciais nem corpos do provedor', asyn
   const client = { models: { async list() { throw Object.assign(new Error('Incorrect API key: sk-secret-test'), { status: 401 }) } } }
   const provider = new OpenAIApiProvider(architectConfig({}), { client })
   await assert.rejects(provider.prepare({ model: 'gpt-6-luna' }), (error) => error.status === 503 && !error.message.includes('sk-secret'))
+  for (const model of ['__proto__', 'constructor', 'toString', 'unknown-model'])
+    assert.throws(() => priceFor(model, architectConfig({})), { status: 503 })
 })

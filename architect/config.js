@@ -48,7 +48,8 @@ export const modelPrices = Object.freeze({
 export function priceFor(modelId, config) {
   const overrides = z.record(z.string(), z.object({ input: z.number().nonnegative(), output: z.number().nonnegative(), cached: z.number().nonnegative() }).strict())
     .parse(JSON.parse(config.AI_PRICE_OVERRIDES_JSON))
-  const price = overrides[modelId] ?? modelPrices[modelId]
+  const price = Object.hasOwn(overrides, modelId) ? overrides[modelId]
+    : Object.hasOwn(modelPrices, modelId) ? modelPrices[modelId] : undefined
   if (!price) throw Object.assign(new Error('Configure os preços do modelo antes de habilitá-lo.'), { status: 503 })
   if (price.cached > price.input) throw new Error('Preço em cache maior que o preço de entrada.')
   return price
