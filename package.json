@@ -12,6 +12,7 @@
     "start": "next start",
     "test": "node --test",
     "test:mongodb": "node --env-file=.env.local scripts/verify-mongodb.js",
+    "test:aria:mongodb": "node --env-file=.env.local scripts/verify-aria.js",
     "seed": "node --env-file=.env.local scripts/seed.js",
     "seed:public": "node --env-file=.env.local scripts/seed-public.js"
   },
@@ -22,6 +23,7 @@
     "openai": "7.72.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "sharp": "0.35.5",
     "zod": "^4.6.7"
   }
 }

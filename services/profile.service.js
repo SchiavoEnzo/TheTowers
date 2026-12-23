@@ -1,12 +1,14 @@
 import { ObjectId } from 'mongodb'
 import { profile } from '../models/profile.model.js'
 import { fail } from '../utils/errors.js'
+import { isAriaAdmin } from '../aria/policy.js'
 
 export async function getProfile(db, user) {
-  return db.collection('accounts').findOne(
+  const account = await db.collection('accounts').findOne(
     { _id: new ObjectId(user) },
     { projection: { email: 1, profile: 1 } },
   )
+  return account ? { ...account, capabilities: isAriaAdmin(user) ? ['aria:admin'] : [] } : account
 }
 
 export async function updateProfile(db, user, input) {

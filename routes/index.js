@@ -11,6 +11,8 @@ import campaigns from './campaign.routes.js'
 import homebrews from './homebrew.routes.js'
 import publicTemplates from './public.routes.js'
 import architect from './architect.routes.js'
+import aria from './aria.routes.js'
+import { requireAriaAdmin } from '../aria/policy.js'
 import { id } from '../models/shared.js'
 import { actor } from '../services/auth.service.js'
 import { agentClassCatalog } from '../services/agent-class.service.js'
@@ -20,7 +22,7 @@ import { fail } from '../utils/errors.js'
 
 export const routes = {
   auth, profile, beings, agents, threats, objects, money, locals, dates, campaigns, homebrews,
-  public: publicTemplates, architect,
+  public: publicTemplates, architect, aria,
   'agent-classes': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentClassCatalog) }],
   'agent-origins': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentOriginCatalog) }],
   'agent-progression': [{ method: 'GET', path: [], handler: ({ res }) => res.json(agentProgressionCatalog) }],
@@ -44,6 +46,7 @@ export async function dispatch(db, parts, req, res, session) {
     fail(405, 'Método indisponível')
   }
   const authenticated = route.public ? null : session ?? await actor(db, req)
+  if (resource === 'aria') requireAriaAdmin(authenticated?.user)
   const params = {}
   route.path.forEach((part, index) => {
     if (part === ':id') params.id = id.parse(segments[index])
