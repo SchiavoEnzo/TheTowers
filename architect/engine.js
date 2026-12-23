@@ -1,5 +1,6 @@
 import { randomInt } from 'node:crypto'
 import { fail } from '../utils/errors.js'
+import { rollD20 } from '../utils/dice.js'
 
 const bounded = (value, minimum, maximum, fallback = minimum) => Number.isFinite(value)
   ? Math.max(minimum, Math.min(maximum, value)) : fallback
@@ -30,7 +31,9 @@ export function validatePlayerAction(character, action, world) {
   if (!character) fail(403, 'Selecione seu agente na campanha.')
   if (character.hp <= 0 && !['narrative', 'defend', 'rest'].includes(action.kind)) fail(422, 'Seu agente está incapacitado.')
   if (action.kind === 'rest' && world.npcs.some(({ hostile, hp }) => hostile && hp > 0)) fail(422, 'Resolva o confronto antes de descansar.')
-  if (['check', 'attack', 'ability'].includes(action.kind) && !Object.hasOwn(character.skills, action.skill))
+  if (['check', 'attack', 'ability'].includes(action.kind) &&
+    !Object.hasOwn(character.skills, action.skill) &&
+    !(action.kind === 'check' && (Object.hasOwn(character.attributes ?? {}, action.skill) || Object.hasOwn(character.naturals ?? {}, action.skill))))
     fail(422, 'Selecione uma perícia válida do seu agente.')
   if (action.kind === 'attack' && !world.npcs.some((npc) => npc.id === action.target && npc.hp > 0))
     fail(422, 'Selecione um NPC ativo da campanha.')
@@ -43,9 +46,12 @@ export function validatePlayerAction(character, action, world) {
   if (pending && action.kind === 'check' && pending.skill !== action.skill) fail(422, 'Responda ao teste pendente com a perícia indicada.')
 }
 function check(character, skill, difficulty, die) {
-  const face = die(20), bonus = character.skills[skill] ?? 0, total = face + bonus
-  return { actor: character.agent, skill, die: face, bonus, total, difficulty,
-    success: face === 20 || face !== 1 && total >= difficulty }
+  const pool = Object.hasOwn(character.attributes ?? {}, skill)
+  const value = pool ? character.attributes[skill] : Object.hasOwn(character.naturals ?? {}, skill)
+    ? character.naturals[skill] : character.skills[skill] ?? 0
+  const result = rollD20(value, { pool, randomDie: die }), face = result.die
+  return { actor: character.agent, skill, ...result, difficulty,
+    success: face === 20 || face !== 1 && result.total >= difficulty }
 }
 export function mitigatedDamage(raw, armor) {
   return Math.max(0, Math.ceil(raw / (1 + Math.log(Math.max(0, armor) + 1))))

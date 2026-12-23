@@ -94,7 +94,9 @@ As fichas originais continuam funcionando com suas regras existentes de classe/N
 | Ação | Regra do servidor |
 |---|---|
 | Narrativa | Registra a intenção; não muda atributos por texto livre. |
-| Teste | d20 + perícia; dificuldade = 8 + 2 × dificuldade da campanha. 1 falha e 20 sucede. |
+| Atributo principal | Força, Agilidade, Intelecto, Carisma e Vontade: um d20 por ponto e somente o maior resultado, sem bônus do atributo. Mínimo de 1d20; máximo de 50d20. |
+| Natural/perícia | Inteligência, Sabedoria, Existência e perícias mantêm 1d20 + seu bônus numérico. |
+| Teste | Dificuldade = 8 + 2 × dificuldade da campanha. O dado selecionado determina falha natural em 1 e sucesso natural em 20. |
 | Ataque | Luta/Pontaria contra Defesa do NPC; dano d6, outro d6 em 20 natural. Atacar um NPC neutro também provoca hostilidade. |
 | Defesa | Reduz em 2 o dano bruto recebido nesta rodada. |
 | Objeto | Consome uma unidade disponível; não presume cura ou efeito de um texto de item. |

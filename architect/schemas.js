@@ -59,7 +59,8 @@ export function validateNarrative(input, session) {
   }
   for (const check of output.requiredChecks) {
     const character = session.characters.find(({ agent }) => agent === check.agent)
-    if (!character || !Object.hasOwn(character.skills, check.skill)) throw new Error('Teste de habilidade inválido.')
+    if (!character || ![character.skills, character.attributes, character.naturals]
+      .some((values) => Object.hasOwn(values ?? {}, check.skill))) throw new Error('Teste de habilidade inválido.')
   }
   for (const relationship of output.relationshipUpdates) {
     if (!session.characters.some(({ agent }) => agent === relationship.agent)) throw new Error('Relação com agente fora da campanha.')

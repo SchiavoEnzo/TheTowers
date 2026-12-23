@@ -1,4 +1,4 @@
-import { randomInt } from 'node:crypto'
+import { rollD20 } from '../utils/dice.js'
 import { ObjectId } from 'mongodb'
 import { campaignJoin, campaignMember, combat, inviteCode, joinedAgent, roll } from '../models/event.model.js'
 import { ids } from '../models/shared.js'
@@ -180,11 +180,10 @@ export async function createRoll(db, user, campaignId, input) {
     fail(422, 'Ataque usa fight ou acuracy')
   const values = agent.data.habilities[group]
   if (!Object.hasOwn(values, data.key)) fail(422, 'Habilidade inválida')
-  const die = randomInt(1, 21)
-  const bonus = values[data.key]
+  const result = rollD20(values[data.key], { pool: data.group === 'main' })
   const event = {
     _id: newId(), campaign: campaignId, type: 'rolls', ...data,
-    die, bonus, total: die + bonus, by: user, created: new Date(),
+    ...result, by: user, created: new Date(),
   }
   await db.collection('events').insertOne(event)
   return event
