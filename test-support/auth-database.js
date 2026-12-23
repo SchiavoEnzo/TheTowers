@@ -32,6 +32,8 @@ export function authDatabase(initial = {}) {
     if (!Object.hasOwn(state, name)) throw new Error('Coleção inesperada: ' + name)
     return {
       async findOne(filter) { return copy(state[name].find((row) => matches(row, filter)) ?? null) },
+      // Renewal and migration pipelines are exercised against MongoDB in the integration suite.
+      async findOneAndUpdate(filter) { return copy(state[name].find((row) => matches(row, filter)) ?? null) },
       async countDocuments(filter) { return state[name].filter((row) => matches(row, filter)).length },
       async insertOne(document) {
         if (name === 'accounts' && state.accounts.some(({ email }) => email === document.email))

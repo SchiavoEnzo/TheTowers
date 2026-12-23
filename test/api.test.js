@@ -123,9 +123,11 @@ test('perfil vazio é rejeitado e logout revoga apenas a sessão atual', async (
 test('rotas protegidas verificam o hash e a validade da sessão Bearer', async () => {
   let active = true
   const db = database({
-    sessions: { async findOne(filter) {
+    sessions: { async findOneAndUpdate(filter, pipeline, options) {
       assert.equal(filter._id, digest(rawToken))
       assert.ok(filter.expires.$gt instanceof Date)
+      assert.ok(pipeline[0].$set.expires)
+      assert.equal(options.returnDocument, 'after')
       return active ? session : null
     } },
     accounts: { async findOne(filter, options) {
