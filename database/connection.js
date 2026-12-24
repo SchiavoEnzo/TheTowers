@@ -2,7 +2,7 @@ import { MongoClient } from 'mongodb'
 import { createIndexes } from './indexes.js'
 import { migrateCharacterRules } from './character-rules.migration.js'
 import { seedPublicTemplates } from './public-templates.seed.js'
-import { migrateSessionExpiration } from './session-expiration.migration.js'
+import { restoreSessionExpiration } from './session-expiration.migration.js'
 import { migrateSessionLimit } from './auth-limits.migration.js'
 import { createArchitectIndexes } from '../architect/indexes.js'
 
@@ -19,7 +19,7 @@ export async function database() {
       await createIndexes(db)
       await createArchitectIndexes(db)
       await migrateSessionLimit(db)
-      await migrateSessionExpiration(db)
+      await restoreSessionExpiration(db)
       await migrateCharacterRules(db)
       await seedPublicTemplates(db)
       return db

@@ -1,10 +1,9 @@
-import { idleDeadline } from '../models/session.js'
-
-export async function migrateSessionExpiration(db) {
+// Roll back only idle-limited sessions that are still valid. Never recreate or
+// revive expired/revoked sessions, and never extend the original 24-hour deadline.
+export async function restoreSessionExpiration(db) {
   const now = new Date()
-  // There is no reliable activity history for legacy sessions. Allow one idle window,
-  // capped by the old expiration; repeat runs neither extend nor revive a session.
-  await db.collection('sessions').updateMany({ absoluteExpires: { $exists: false }, expires: { $gt: now } }, [
-    { $set: { absoluteExpires: '$expires', expires: { $min: ['$expires', idleDeadline(now)] } } },
+  await db.collection('sessions').updateMany({ expires: { $gt: now }, absoluteExpires: { $gt: now } }, [
+    { $set: { expires: '$absoluteExpires' } },
+    { $unset: ['absoluteExpires', 'lastActivityAt'] },
   ])
 }

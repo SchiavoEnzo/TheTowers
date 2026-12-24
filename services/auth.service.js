@@ -1,4 +1,3 @@
-import { activeSession, idleDeadline, sessionLifetimeMs } from '../models/session.js'
 import { credentials } from '../models/account.model.js'
 import { token, digest, hashPassword, verifyPassword } from '../utils/crypto.js'
 import { fail } from '../utils/errors.js'
@@ -9,25 +8,10 @@ export async function actor(db, req) {
   if (!raw) fail(401, 'Token obrigatório')
   const session = await db.collection('sessions').findOne({
     _id: digest(raw),
-    ...activeSession(new Date()),
+    expires: { $gt: new Date() },
   })
   if (!session) fail(401, 'Sessão inválida')
   return session
-}
-
-// Only an explicit activity signal renews the idle window. Polling and downloads do not.
-export async function renewSession(db, authenticated) {
-  const now = new Date()
-  const absoluteExpires = { $ifNull: ['$absoluteExpires', '$expires'] }
-  const session = await db.collection('sessions').findOneAndUpdate({
-    _id: authenticated._id, ...activeSession(now),
-  }, [{ $set: {
-    absoluteExpires,
-    expires: { $min: [absoluteExpires, { $max: ['$expires', idleDeadline(now)] }] },
-    lastActivityAt: { $max: [{ $ifNull: ['$lastActivityAt', now] }, now] },
-  } }], { returnDocument: 'after' })
-  if (!session) fail(401, 'Sessão inválida')
-  return { expires: session.absoluteExpires, idleExpires: session.expires }
 }
 
 export async function register(db, input) {
@@ -49,12 +33,11 @@ export async function login(db, input) {
     await lockAccountSessions(db, account._id, session)
     const sessions = db.collection('sessions'), now = new Date(), user = account._id.toString()
     // TTL cleanup is asynchronous; expired documents must not occupy slots.
-    if (await sessions.countDocuments({ user, ...activeSession(now) }, { session }) >= authLimits.sessionsPerAccount)
+    if (await sessions.countDocuments({ user, expires: { $gt: now } }, { session }) >= authLimits.sessionsPerAccount)
       limitError('sessions')
-    const raw = token(), expires = new Date(now.getTime() + sessionLifetimeMs), idleExpires = idleDeadline(now)
-    await sessions.insertOne({ _id: digest(raw), user, expires: idleExpires, absoluteExpires: expires,
-      lastActivityAt: now, created: now }, { session })
-    return { token: raw, expires, idleExpires }
+    const raw = token(), expires = new Date(now.getTime() + 86400000)
+    await sessions.insertOne({ _id: digest(raw), user, expires, created: now }, { session })
+    return { token: raw, expires }
   }))
 }
 

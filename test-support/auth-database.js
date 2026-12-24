@@ -30,7 +30,10 @@ export function authDatabase(initial = {}) {
   }
   function apply(row, update) {
     if (Array.isArray(update)) {
-      for (const stage of update) Object.assign(row, Object.fromEntries(Object.entries(stage.$set).map(([key, value]) => [key, expression(value, row)])))
+      for (const stage of update) {
+        if (stage.$set) Object.assign(row, Object.fromEntries(Object.entries(stage.$set).map(([key, value]) => [key, expression(value, row)])))
+        if (stage.$unset) for (const key of stage.$unset) delete row[key]
+      }
     } else {
       Object.assign(row, copy(update.$set ?? {}))
       for (const [key, value] of Object.entries(update.$inc ?? {})) row[key] = (row[key] ?? 0) + value
