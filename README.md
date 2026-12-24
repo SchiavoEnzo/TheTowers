@@ -15,7 +15,7 @@ A API fica em http://localhost:3000/api. A raiz `/` não possui interface e reto
 
 ### Limites de contas e sessões
 
-São permitidas **12 contas no total**, incluindo a demonstração, e **duas sessões ativas por conta**. O terceiro login recebe 409 (`SESSION_LIMIT_REACHED`) sem revogar as duas sessões anteriores. O logout e a expiração liberam uma vaga imediatamente. A sessão vence após **dez minutos de inatividade**, com limite de **24 horas desde o login**. Ao atingir 12 contas, novos cadastros recebem 403 (`ACCOUNT_LIMIT_REACHED`).
+São permitidas **12 contas no total**, incluindo a demonstração, e **duas sessões ativas por conta**. O terceiro login recebe 409 (`SESSION_LIMIT_REACHED`) sem revogar as duas sessões anteriores. Logout libera uma vaga imediatamente; sessões vencidas não contam, mesmo que o monitor TTL ainda não tenha removido seus documentos. A validade continua sendo de 24 horas. Ao atingir 12 contas, novos cadastros recebem 403 (`ACCOUNT_LIMIT_REACHED`), sem excluir contas existentes.
 
 O cadastro reserva a vaga na mesma transação da criação usando um documento de coordenação na coleção `quotas`. Logins concorrentes são serializados por uma escrita no documento da própria conta antes da contagem e inserção da sessão. A contagem consulta os documentos reais, sem depender de um contador de vagas que possa ficar desatualizado. O seed de demonstração respeita o mesmo limite de criação. Outros processos que criem contas ou sessões devem usar esses serviços para preservar a garantia.
 
