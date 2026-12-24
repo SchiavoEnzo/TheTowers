@@ -12,6 +12,7 @@
     "start": "next start",
     "test": "node --test",
     "test:mongodb": "node --env-file=.env.local scripts/verify-mongodb.js",
+    "test:session:mongodb": "node --env-file=.env.local scripts/verify-session-idle.js",
     "test:aria:mongodb": "node --env-file=.env.local scripts/verify-aria.js",
     "seed": "node --env-file=.env.local scripts/seed.js",
     "seed:public": "node --env-file=.env.local scripts/seed-public.js"

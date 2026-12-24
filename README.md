@@ -21,7 +21,7 @@ Veja [diagnóstico, referências, instalação, regras, API, segurança, orçame
 
 ### Limites de contas e sessões
 
-São permitidas **12 contas no total**, incluindo a demonstração, e **duas sessões ativas por conta**. O terceiro login recebe 409 (`SESSION_LIMIT_REACHED`) sem revogar as duas sessões anteriores. Logout libera uma vaga imediatamente; sessões vencidas não contam, mesmo que o monitor TTL ainda não tenha removido seus documentos. A validade continua sendo de 24 horas. Ao atingir 12 contas, novos cadastros recebem 403 (`ACCOUNT_LIMIT_REACHED`), sem excluir contas existentes.
+São permitidas **12 contas no total**, incluindo a demonstração, e **duas sessões ativas por conta**. O terceiro login recebe 409 (`SESSION_LIMIT_REACHED`) sem revogar as duas sessões anteriores. Logout libera uma vaga imediatamente; sessões vencidas não contam, mesmo que o monitor TTL ainda não tenha removido seus documentos. A sessão expira após **15 minutos de inatividade**, com limite absoluto de **24 horas desde o login**. Somente o sinal autenticado `POST /api/auth/activity`, enviado pelo navegador após interação real, renova a janela; consultas automáticas, polling, downloads e autosave não a renovam. O servidor recusa a sessão vencida mesmo antes da limpeza TTL. Sessões legadas ainda ativas recebem uma única janela de adaptação de até 15 minutos, respeitando seu vencimento anterior. Ao atingir 12 contas, novos cadastros recebem 403 (`ACCOUNT_LIMIT_REACHED`), sem excluir contas existentes.
 
 O cadastro reserva a vaga na mesma transação da criação usando um documento de coordenação na coleção `quotas`. Logins concorrentes são serializados por uma escrita no documento da própria conta antes da contagem e inserção da sessão. A contagem consulta os documentos reais, sem depender de um contador de vagas que possa ficar desatualizado. O seed de demonstração respeita o mesmo limite de criação. Outros processos que criem contas ou sessões devem usar esses serviços para preservar a garantia.
 
@@ -207,3 +207,5 @@ Para remover o vínculo e a quantidade, use `DELETE /api/money/{tipoId}/balance`
 - O combate registra uma cópia das ameaças selecionadas para preservar os valores do encontro. Os endpoints de campanha, fichas e histórico fornecem os dados para uma futura interface de Escudo do Mestre.
 - Excluir um recurso ainda vinculado retorna 409. A exclusão de uma campanha remove também seus eventos. Os limites de quantidade observados na conta de referência não foram adotados como regra universal.
 - Erros de validação usam 422, credenciais inválidas 401, ação sem permissão 403, recurso ausente ou privado 404 e conflito 409.
+
+A verificação `npm run test:session:mongodb` testa a expiração e renovação no Atlas em três coleções temporárias com prefixo `idlecheck_<UUID>_`, removidas ao concluir. Não lê nem modifica sessões reais.
