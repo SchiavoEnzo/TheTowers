@@ -89,3 +89,22 @@ test('imagens são decodificadas e convertidas; formatos ativos, falsos e excess
   await assert.rejects(imageVariants(Buffer.from([255, 216, 255, 0, 0])), { status: 422 })
   await assert.rejects(imageVariants(Buffer.alloc(2 * 1024 * 1024 + 1)), { status: 413 })
 })
+
+test('seleção múltipla combina categorias, preserva paginação e não expõe entidades de outro proprietário', async () => {
+  const f = await fixture()
+  await save(f.db, 'entities', { kind: 'article', title: 'Outro artigo' })
+  f.state.aria_entities.push({ ...structuredClone(f.entity), _id: 'f'.repeat(24), owner: other })
+  const query = { kinds: 'kingdom,character', limit: 1 }
+  const first = await aria.listResources(f.db, owner, 'entities', query)
+  const second = await aria.listResources(f.db, owner, 'entities', { ...query, before: first.nextCursor })
+  const combined = [...first.items, ...second.items]
+  assert.equal(first.hasMore, true); assert.equal(second.hasMore, false)
+  assert.deepEqual(new Set(combined.map((r) => r.data.kind)), new Set(['kingdom', 'character']))
+  assert.equal(new Set(combined.map((r) => r._id)).size, 2)
+  assert.ok(combined.every((r) => r._id !== 'f'.repeat(24)))
+  assert.equal((await aria.listResources(f.db, owner, 'entities', { kinds: '' })).items.length, 0)
+  assert.equal((await aria.listResources(f.db, owner, 'entities')).items.length, 6)
+  assert.equal((await aria.listResources(f.db, owner, 'entities', { kind: 'character' })).items.length, 1)
+  await assert.rejects(aria.listResources(f.db, owner, 'entities', { kinds: 'character,invalid' }), { name: 'ZodError' })
+  await assert.rejects(aria.listResources(f.db, owner, 'entities', { kinds: { $ne: 'character' } }), { name: 'ZodError' })
+})

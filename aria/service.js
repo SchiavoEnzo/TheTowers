@@ -82,7 +82,11 @@ export async function listResources(db, user, type, query = {}) {
   const filter = own(user), limit = z.coerce.number().int().min(1).max(100).parse(query.limit ?? 50)
   if (query.before) filter._id = { $lt: z.string().regex(/^[a-f0-9]{24}$/).parse(query.before) }
   if (query.entityId) filter['data.entityId'] = z.string().regex(/^[a-f0-9]{24}$/).parse(query.entityId)
-  if (query.kind) filter['data.kind'] = z.enum(entityKinds).parse(query.kind)
+  if (query.kinds !== undefined) {
+    const selected = z.string().max(500).transform((value) => value === '' ? [] : value.split(','))
+      .pipe(z.array(z.enum(entityKinds)).max(entityKinds.length)).parse(query.kinds)
+    filter['data.kind'] = { $in: [...new Set(selected)] }
+  } else if (query.kind) filter['data.kind'] = z.enum(entityKinds).parse(query.kind)
   if (query.archived !== 'true') filter.archived = false
   if (query.q) filter[type === 'relations' ? 'data.type' : 'data.title'] = { $regex: z.string().max(100).parse(query.q).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' }
   const rows = await collection(db, type).find(filter).sort({ _id: -1 }).limit(limit + 1).toArray()
