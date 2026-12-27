@@ -108,3 +108,21 @@ test('seleção múltipla combina categorias, preserva paginação e não expõe
   await assert.rejects(aria.listResources(f.db, owner, 'entities', { kinds: 'character,invalid' }), { name: 'ZodError' })
   await assert.rejects(aria.listResources(f.db, owner, 'entities', { kinds: { $ne: 'character' } }), { name: 'ZodError' })
 })
+
+test('datas fictícias de criação e acontecimento são independentes e preservadas nas revisões', async () => {
+  const f = await fixture(), original = f.entity
+  const legacy = { ...original.data, fictionalDate: 'Ano 19 da Era de Teste' }; delete legacy.fictionalCreationDate
+  assert.equal(parseResource('entities', legacy).fictionalCreationDate, '')
+  const saved = await save(f.db, 'entities', { ...legacy, fictionalCreationDate: 'Antes do Ano 7, aproximadamente' }, original)
+  assert.equal(saved.data.fictionalCreationDate, 'Antes do Ano 7, aproximadamente')
+  assert.equal(saved.data.fictionalDate, legacy.fictionalDate)
+  assert.deepEqual(saved.createdAt, original.createdAt)
+  const review = await aria.publicationReview(f.db, owner, 'entities', saved._id)
+  const published = await aria.publication(f.db, owner, 'entities', saved._id, saved.revision, 'Aprovar datas do teste', false, review.signature)
+  await save(f.db, 'entities', { ...published.data, fictionalCreationDate: '' }, published)
+  const fixed = await aria.readResource(f.db, owner, 'entities', saved._id, 'published')
+  assert.equal(fixed.data.fictionalCreationDate, 'Antes do Ano 7, aproximadamente')
+  assert.equal(fixed.data.fictionalDate, legacy.fictionalDate)
+  assert.equal((await aria.readResource(f.db, owner, 'entities', saved._id)).data.fictionalDate, legacy.fictionalDate)
+  assert.throws(() => parseResource('entities', { ...legacy, fictionalCreationDate: 'a'.repeat(301) }))
+})

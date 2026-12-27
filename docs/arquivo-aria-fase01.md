@@ -13,7 +13,7 @@ Na primeira visita, **Inicializar os cinco cadastros** cria somente The Towers, 
 ## Conteúdo entregue
 
 - Entidades independentes das fichas: universos, mundos, reinos, territórios, locais, personagens, espécies, organizações, governos, tecnologias, sistemas mágicos, artigos, documentos, eventos, períodos, calendários, fontes e referências de campanha.
-- Dados editoriais de identidade, nomes alternativos, categoria, hierarquia, resumo, capa, autoria real/fictícia, instituição, perspectiva e data fictícia opcional. Vínculos a fichas/campanhas existentes são opcionais e autorizados pelo serviço de registros atual.
+- Dados editoriais de identidade, nomes alternativos, categoria, hierarquia, resumo, capa, autoria real/fictícia, instituição, perspectiva e datas fictícias opcionais de criação da entidade e de acontecimento conhecido. Ambas aceitam texto livre, períodos ou datas aproximadas do calendário do autor, com até 300 caracteres cada. Vínculos a fichas/campanhas existentes são opcionais e autorizados pelo serviço de registros atual.
 - Capítulos com títulos, texto formatado, listas, imagens, galerias, citações, tabelas editáveis por células, notas, divisores, avisos, referências, acontecimentos relacionados, referências cartográficas, seções recolhíveis e anexos de imagem.
 - Leitura por capítulos e sumário, navegação anterior/próximo e endereço que preserva o capítulo selecionado ao retornar de uma referência.
 - Afirmações com os seis estados canônicos, fontes, justificativas, natureza e conhecimento ficcional. Relações direcionadas com tipo personalizado e período descritivo.

@@ -12,7 +12,7 @@ export const entitySchema = z.object({ kind: z.enum(entityKinds), title, subtitl
   summary: text(3000).default(''), aliases: z.array(title).max(30).default([]), category: text(100).default(''),
   parentId: optionalId, worldId: optionalId, coverId: optionalId, recordRef: reference,
   realAuthor: text(200).default(''), fictionalAuthor: text(200).default(''), institutionId: optionalId,
-  fictionalDate: text(300).default(''), perspective: z.enum(['objective', 'belief', 'testimony', 'interpretation']).default('objective'),
+  fictionalCreationDate: text(300).default(''), fictionalDate: text(300).default(''), perspective: z.enum(['objective', 'belief', 'testimony', 'interpretation']).default('objective'),
 }).strict()
 const inline = z.object({ text: z.string().max(20000), marks: z.array(z.enum(['bold', 'italic', 'strike', 'code', 'underline'])).max(5).default([]), entityId: optionalId }).strict()
 const blockId = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)
