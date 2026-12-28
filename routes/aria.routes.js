@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { listTimeline } from '../aria/timeline.js'
 import * as service from '../aria/service.js'
 import { requireAriaAdmin } from '../aria/policy.js'
 import { sendImage } from '../aria/media.js'
@@ -13,6 +14,7 @@ const route = (method, path, handler) => ({ method, path, handler: async (contex
 } })
 const data = async (res, value) => { const result = await value; if (Number.isInteger(result.revision)) res.setHeader('ETag', `"${result.revision}"`); return res.json(result) }
 export default [
+  route('GET', ['timeline'], ({ db, user, req, res }) => data(res, listTimeline(db, user, req.query))),
   route('GET', ['bootstrap'], ({ db, user, res }) => data(res, service.bootstrap(db, user))),
   route('POST', ['initialize'], ({ db, user, res }) => data(res, service.initialize(db, user))),
   route('GET', ['revisions', ':id'], ({ db, user, params, res }) => data(res, service.readRevision(db, user, params.id))),

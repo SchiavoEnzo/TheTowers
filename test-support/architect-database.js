@@ -75,7 +75,7 @@ export function architectDatabase(initial = {}) {
       find(filter = {}) {
         let order = {}, limit = Infinity, skip = 0
         return { sort(value) { order = value; return this }, limit(value) { limit = value; return this }, skip(value) { skip = value; return this },
-          project() { return this }, async toArray() {
+          project() { return this }, async *[Symbol.asyncIterator]() { yield* await this.toArray() }, async toArray() {
             return copy(state[name].filter((row) => matches(row, filter)).sort((a, b) => {
               for (const [key, direction] of Object.entries(order)) {
                 if (read(a, key) < read(b, key)) return -direction

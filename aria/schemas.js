@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { timelineMetadata } from './chronology.js'
 import { id } from '../models/shared.js'
 
 const text = (max) => z.string().trim().max(max)
@@ -12,8 +13,10 @@ export const entitySchema = z.object({ kind: z.enum(entityKinds), title, subtitl
   summary: text(3000).default(''), aliases: z.array(title).max(30).default([]), category: text(100).default(''),
   parentId: optionalId, worldId: optionalId, coverId: optionalId, recordRef: reference,
   realAuthor: text(200).default(''), fictionalAuthor: text(200).default(''), institutionId: optionalId,
-  fictionalCreationDate: text(300).default(''), fictionalDate: text(300).default(''), perspective: z.enum(['objective', 'belief', 'testimony', 'interpretation']).default('objective'),
-}).strict()
+  fictionalCreationDate: text(300).default(''), fictionalDate: text(300).default(''), fictionalEndDate: text(300).default(''), perspective: z.enum(['objective', 'belief', 'testimony', 'interpretation']).default('objective'),
+}).strict().superRefine((data, ctx) => {
+  if (timelineMetadata(data).invalid) ctx.addIssue({ code: 'custom', path: [data.fictionalEndDate ? 'fictionalEndDate' : 'fictionalDate'], message: 'A data de fim deve ser igual ou posterior ao início.' })
+})
 const inline = z.object({ text: z.string().max(20000), marks: z.array(z.enum(['bold', 'italic', 'strike', 'code', 'underline'])).max(5).default([]), entityId: optionalId }).strict()
 const blockId = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)
 const b = (type, fields) => z.object({ id: blockId, type: z.literal(type), ...fields }).strict()

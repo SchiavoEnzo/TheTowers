@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { timelineMetadata } from './chronology.js'
+import { createTimelineIndex } from './timeline.js'
 import { newId } from '../utils/records.js'
 import { digest } from '../utils/crypto.js'
 import { fail } from '../utils/errors.js'
@@ -54,7 +56,7 @@ async function write(db, user, type, data, previous, reason, session, extra = {}
   const _id = previous?._id ?? extra._id ?? newId(), revision = (previous?.revision ?? -1) + 1, revisionId = newId(), now = new Date()
   const row = { ...previous, _id, owner: user, data, revision, currentRevisionId: revisionId,
     archived: previous?.archived ?? false, published: previous?.published ?? null,
-    createdAt: previous?.createdAt ?? now, updatedAt: now, ...extra }
+    createdAt: previous?.createdAt ?? now, updatedAt: now, ...extra, ...(type === 'entities' ? { timeline: timelineMetadata(data) } : {}) }
   await db.collection('aria_revisions').insertOne({ _id: revisionId, owner: user, resourceType: type, resourceId: _id,
     number: revision, data, ...(row.file ? { file: row.file } : {}), archived: row.archived, published: row.published, reason, createdAt: now }, { session })
   if (previous) {
@@ -101,7 +103,7 @@ export async function readResource(db, user, type, key, mode = 'draft') {
     if (!row.published) fail(404, 'Esta unidade ainda não foi publicada.')
     const saved = await db.collection('aria_revisions').findOne({ _id: row.published.revisionId, owner: user, resourceType: type, resourceId: key })
     if (!saved) fail(503, 'Revisão publicada indisponível.')
-    return { ...row, data: saved.data, file: saved.file, readOnly: true }
+    return { ...row, data: saved.data, file: saved.file, ...(type === 'entities' ? { timeline: timelineMetadata(saved.data) } : {}), readOnly: true }
   }
   return row
 }
@@ -185,6 +187,7 @@ export async function readRevision(db, user, key) {
 }
 export async function createAriaIndexes(db) {
   await Promise.all([
+    createTimelineIndex(db),
     ...[...types].map((type) => collection(db, type).createIndex({ owner: 1, archived: 1, _id: -1 })),
     collection(db, 'entities').createIndex({ owner: 1, 'data.kind': 1, _id: -1 }),
     collection(db, 'chapters').createIndex({ owner: 1, 'data.entityId': 1, _id: -1 }),
